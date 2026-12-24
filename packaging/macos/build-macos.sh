@@ -14,6 +14,13 @@ if grep -rn "AIza" src/opt/vx-voice-input; then
     exit 1
 fi
 
+if command -v brew >/dev/null 2>&1; then
+    brew install portaudio
+    PORTAUDIO_PREFIX="$(brew --prefix portaudio)"
+    export CFLAGS="-I${PORTAUDIO_PREFIX}/include ${CFLAGS:-}"
+    export LDFLAGS="-L${PORTAUDIO_PREFIX}/lib ${LDFLAGS:-}"
+fi
+
 python3 -m pip install --upgrade pip pyinstaller -r requirements.txt
 python3 -m PyInstaller --noconfirm --clean packaging/macos/vx-voice-input.spec
 
