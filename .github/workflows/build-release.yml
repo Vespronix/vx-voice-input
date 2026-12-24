@@ -1,0 +1,101 @@
+name: Test, Build & Release (Linux, Windows, macOS)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile check
+        run: python3 -m compileall -q src/opt/vx-voice-input
+      - name: Run unit test suite
+        env:
+          VX_VOICE_INPUT_DISABLE_KEYRING: "1"
+        run: python3 -m unittest discover -s tests -v
+      - name: Build Debian package (.deb)
+        run: chmod +x packaging/linux/build-deb.sh && ./packaging/linux/build-deb.sh
+      - name: Upload Linux .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vx-voice-input-linux-deb
+          path: dist/*.deb
+
+  test-and-build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile check
+        run: python -m compileall -q src/opt/vx-voice-input
+      - name: Run unit test suite
+        env:
+          VX_VOICE_INPUT_DISABLE_KEYRING: "1"
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows executable (.exe)
+        shell: pwsh
+        run: ./packaging/windows/build-windows.ps1
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vx-voice-input-windows-exe
+          path: dist/*.exe
+
+  test-and-build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile check
+        run: python3 -m compileall -q src/opt/vx-voice-input
+      - name: Run unit test suite
+        env:
+          VX_VOICE_INPUT_DISABLE_KEYRING: "1"
+        run: python3 -m unittest discover -s tests -v
+      - name: Build macOS disk image (.dmg)
+        run: chmod +x packaging/macos/build-macos.sh && ./packaging/macos/build-macos.sh
+      - name: Upload macOS .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vx-voice-input-macos-dmg
+          path: dist/*.dmg
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-and-build-linux, test-and-build-windows, test-and-build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all OS release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.deb
+            release-assets/*.exe
+            release-assets/*.dmg
+            release-assets/SHA256SUMS.txt

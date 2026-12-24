@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build & Release Artifacts
+dist/
+build/
+*.deb
+*.exe
+*.dmg
+*.pkg
+
+# Local User Data & Secrets
+config.json
+history.db*
+*.lock
+*.sock
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,14 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="256" height="256" rx="64" fill="url(#vx_jade_grad)"/>
+  <rect x="3" y="3" width="250" height="250" rx="61" stroke="#8EEBCE" stroke-opacity="0.32" stroke-width="2"/>
+  <path d="M128 172C145.673 172 160 157.673 160 140V84C160 66.3269 145.673 52 128 52C110.327 52 96 66.3269 96 84V140C96 157.673 110.327 172 128 172Z" fill="#FFFFFF"/>
+  <path d="M188 136V140C188 173.137 161.137 200 128 200C94.8629 200 68 173.137 68 140V136" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M128 200V228" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M96 228H160" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="vx_jade_grad" x1="24" y1="0" x2="232" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22C58E"/>
+      <stop offset="1" stop-color="#097352"/>
+    </linearGradient>
+  </defs>
+</svg>

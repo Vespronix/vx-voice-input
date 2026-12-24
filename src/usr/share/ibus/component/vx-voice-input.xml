@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+    <name>com.vespronix.VXVoiceInput</name>
+    <description>VX Voice Input — Direct Voice Typing Engine</description>
+    <exec>/usr/bin/python3 /opt/vx-voice-input/ibus_engine.py --ibus</exec>
+    <version>2.1.0</version>
+    <author>Vespronix &lt;support@vespronix.com&gt;</author>
+    <license>MIT</license>
+    <homepage>https://vespronix.com</homepage>
+    <textdomain>vx-voice-input</textdomain>
+    <engines>
+        <engine>
+            <name>vx-voice-input</name>
+            <language>ur</language>
+            <license>MIT</license>
+            <author>Vespronix</author>
+            <icon>/usr/share/pixmaps/vx-voice-input.svg</icon>
+            <layout>default</layout>
+            <longname>VX Voice Input</longname>
+            <description>Speak in any language, write in any language directly at the cursor.</description>
+            <rank>1</rank>
+        </engine>
+    </engines>
+</component>

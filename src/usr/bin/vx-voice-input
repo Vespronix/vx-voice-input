@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""System entrypoint for VX Voice Input."""
+import os
+import sys
+
+APP_ROOT = "/opt/vx-voice-input"
+if not os.path.isdir(APP_ROOT):
+    # Support running directly from the source tree during development.
+    APP_ROOT = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "opt", "vx-voice-input")
+    )
+
+if APP_ROOT not in sys.path:
+    sys.path.insert(0, APP_ROOT)
+
+from launcher import main  # noqa: E402
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

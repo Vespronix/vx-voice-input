@@ -1,0 +1,28 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in VX Voice Input
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open VX Voice Input
+        2. Switch to API Mode
+        3. Click Floating Mic
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: System Diagnostics (from Settings → About → Copy Debug Info)
+      description: Safe to paste — contains no API keys or dictated text.
+    validations:
+      required: false

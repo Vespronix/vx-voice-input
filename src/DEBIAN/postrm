@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if command -v ibus >/dev/null 2>&1; then
+        ibus write-cache --system >/dev/null 2>&1 || true
+    fi
+fi
+
+if [ "$1" = "purge" ]; then
+    # Remove only disposable app cache on purge; preserve user history database.
+    rm -rf /home/*/.cache/vx-voice-input
+    rm -rf /root/.cache/vx-voice-input
+fi
+
+exit 0

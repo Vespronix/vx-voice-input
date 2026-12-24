@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VX Voice Input</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="dark">
+    <div class="app-shell">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar" aria-label="Dictation sessions sidebar">
+            <div class="sidebar-header">
+                <div class="brand-lockup">
+                    <img src="icon.svg" alt="VX Voice Input icon" class="brand-icon">
+                    <div class="brand-text">
+                        <span class="brand-name">VX Voice Input</span>
+                        <span class="brand-sub">Vespronix</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-cta-wrap">
+                <button type="button" class="new-chat-btn" onclick="createNewSession()" title="New Dictation">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span data-i18n="new_dictation">New Dictation</span>
+                </button>
+            </div>
+
+            <div class="sidebar-search-wrap">
+                <input type="search" id="sessionSearchInput" class="sidebar-search" placeholder="Search sessions..." data-i18n-placeholder="search_sessions" oninput="renderSidebar()" aria-label="Search dictation sessions">
+            </div>
+
+            <ul class="chat-list" id="chatList" aria-label="Saved dictation sessions"></ul>
+
+            <div class="sidebar-footer">
+                <button type="button" class="footer-btn" onclick="openSetupView()" title="Engine & Mode Setup">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M12 2v4"></path><path d="M12 18v4"></path>
+                        <path d="m4.93 4.93 2.83 2.83"></path><path d="m16.24 16.24 2.83 2.83"></path>
+                        <path d="M2 12h4"></path><path d="M18 12h4"></path>
+                        <path d="m4.93 19.07 2.83-2.83"></path><path d="m16.24 7.76 2.83-2.83"></path>
+                    </svg>
+                    <span data-i18n="mode_setup">Mode Setup</span>
+                </button>
+                <button type="button" class="footer-btn" onclick="openSettings()" title="Settings">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                    <span data-i18n="settings">Settings</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-workspace">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button type="button" class="icon-btn" id="sidebarToggleBtn" onclick="toggleSidebar()" title="Toggle Sidebar" aria-label="Toggle Sidebar">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <button type="button" class="icon-btn" id="themeToggle" onclick="toggleTheme()" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
+                        <svg id="themeIconSvg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="5"></circle>
+                            <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                            <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                        </svg>
+                    </button>
+                    <button type="button" class="mode-pill" id="activeModePill" onclick="openSetupView()" title="Switch Engine Mode">
+                        <span class="mode-dot" aria-hidden="true"></span>
+                        <span id="activeModeLabel">API Mode</span>
+                    </button>
+                    <button type="button" class="polish-pill active" id="smartPolishToggle" onclick="toggleSmartPolish()" title="Auto-fix spelling, punctuation, and spoken self-corrections">
+                        Smart Polish: ON
+                    </button>
+                    <button type="button" class="polish-pill" id="floatingMicToggle" onclick="toggleFloatingOverlay()" title="Show or Hide Always-on-Top Floating Mic HUD">
+                        <span data-i18n="floating_mic">Floating Mic</span>
+                    </button>
+                </div>
+
+                <div class="topbar-right">
+                    <label class="lang-control" for="inputLanguage" title="Speak Language">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                            <line x1="12" x2="12" y1="19" y2="22"></line>
+                        </svg>
+                        <select id="inputLanguage" aria-label="Spoken input language">
+                            <option value="ur-PK" selected>Urdu (Pakistan)</option>
+                            <option value="en-US">English (US)</option>
+                        </select>
+                    </label>
+
+                    <label class="lang-control" for="targetLanguage" title="Translate To">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="m5 8 6 6"></path>
+                            <path d="m4 14 6-6 2-3"></path>
+                            <path d="M2 5h12"></path>
+                            <path d="M7 2h1"></path>
+                            <path d="m22 22-5-10-5 10"></path>
+                            <path d="M14 18h6"></path>
+                        </svg>
+                        <select id="targetLanguage" aria-label="Target translation language">
+                            <option value="none" selected>No Translation</option>
+                            <option value="en">English</option>
+                        </select>
+                    </label>
+                </div>
+            </header>
+
+            <div class="update-banner" id="updateBanner" role="status" aria-live="polite" style="display: none;">
+                <span id="updateBannerText">A new stable version is available.</span>
+                <div class="update-banner-actions">
+                    <button type="button" class="cta-btn cab-btn" onclick="openUpdateReleasePage()" data-i18n="download_update">Download Update</button>
+                    <button type="button" class="secondary-btn cab-btn" onclick="dismissUpdateBanner()" data-i18n="dismiss">Dismiss</button>
+                </div>
+            </div>
+
+            <div class="file-protocol-banner" id="fileProtocolBanner" role="alert" style="display: none;">
+                Backend server is not running (opened via <code>file://</code>). Launch VX Voice Input via <code>launcher.py</code> or <code>vx-voice-input</code>.
+            </div>
+
+            <!-- Inline Two-Card Setup View -->
+            <section class="setup-inline-view" id="setupInlineView" aria-label="Choose Voice Engine Mode" style="display: none;">
+                <div class="setup-inline-inner">
+                    <div class="setup-hero">
+                        <span class="setup-eyebrow">VESPRONIX</span>
+                        <h1>Welcome to <span class="brand-accent-text">VX Voice Input</span></h1>
+                        <p>Speak in any language, write in any language. Choose how you would like to run speech recognition and translation below.</p>
+                    </div>
+
+                    <div class="mode-cards-grid" role="radiogroup" aria-label="Engine mode selection">
+                        <button type="button" class="mode-card" id="cardBrowserMode" role="radio" aria-checked="false" onclick="selectSetupCard('browser')">
+                            <div class="mode-card-top">
+                                <span class="mode-card-badge badge-neutral">Free · Zero API Key</span>
+                                <span class="mode-card-radio" aria-hidden="true"></span>
+                            </div>
+                            <h2>Browser Mode</h2>
+                            <p>Runs inside a dedicated Google Chrome or Microsoft Edge app window using the W3C Web Speech API. All history stays synced in your local SQLite database.</p>
+                        </button>
+
+                        <button type="button" class="mode-card selected" id="cardApiMode" role="radio" aria-checked="true" onclick="selectSetupCard('api')">
+                            <div class="mode-card-top">
+                                <span class="mode-card-badge badge-brand">Standalone · BYOK</span>
+                                <span class="mode-card-radio" aria-hidden="true"></span>
+                            </div>
+                            <h2>API Mode</h2>
+                            <p>Runs directly in this standalone native desktop window with your own Gemini API key and smart auto-fallback routing across verified live models.</p>
+                        </button>
+                    </div>
+
+                    <div class="mode-panel" id="panelBrowserMode" style="display: none;">
+                        <h3 class="panel-title">Select Browser Engine</h3>
+                        <div class="subcards-grid" role="radiogroup" aria-label="Browser selection">
+                            <button type="button" class="sub-card selected" id="subcardChrome" role="radio" aria-checked="true" onclick="selectBrowserSubcard('chrome')">
+                                <div class="sub-card-head">
+                                    <span class="sub-card-name">Google Chrome</span>
+                                    <span class="status-badge" id="chromeStatusBadge">Checking...</span>
+                                </div>
+                                <span class="sub-card-desc">Launches isolated <code>--app</code> window with W3C <code>webkitSpeechRecognition</code>.</span>
+                            </button>
+
+                            <button type="button" class="sub-card" id="subcardEdge" role="radio" aria-checked="false" onclick="selectBrowserSubcard('edge')">
+                                <div class="sub-card-head">
+                                    <span class="sub-card-name">Microsoft Edge</span>
+                                    <span class="status-badge" id="edgeStatusBadge">Checking...</span>
+                                </div>
+                                <span class="sub-card-desc">Launches isolated <code>--app</code> window with Edge Web Speech API.</span>
+                            </button>
+                        </div>
+
+                        <div class="panel-feedback" id="browserFeedback" role="alert"></div>
+
+                        <div class="panel-actions">
+                            <button type="button" class="secondary-btn" id="cancelSetupBrowserBtn" onclick="closeSetupView()" style="display: none;">Back to Editor</button>
+                            <button type="button" class="cta-btn" id="applyBrowserBtn" onclick="applyBrowserMode()">Apply &amp; Connect</button>
+                        </div>
+                    </div>
+
+                    <div class="mode-panel" id="panelApiMode">
+                        <h3 class="panel-title">Configure Gemini API Mode</h3>
+
+                        <div class="form-field">
+                            <label for="apiKeyInput">Gemini API Key</label>
+                            <div class="password-wrap">
+                                <input type="password" id="apiKeyInput" autocomplete="off" spellcheck="false" placeholder="Paste your personal Gemini API key">
+                                <button type="button" class="icon-inline-btn" onclick="toggleApiKeyVisibility()" id="toggleKeyVisBtn" title="Show or hide API key">Show</button>
+                                <button type="button" class="icon-inline-btn danger-outline-btn" onclick="clearApiKey()" id="clearApiKeyBtn" title="Remove saved API key" style="display: none;">Clear Key</button>
+                            </div>
+                            <span class="field-hint" id="apiKeySavedHint">Stored locally via OS Keyring (libsecret) with 0600 fallback.</span>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-field">
+                                <label for="transcribeModelSelect">Transcribe Model (Live STT)</label>
+                                <select id="transcribeModelSelect">
+                                    <option value="auto" selected>Auto — Smart Fallback (Recommended)</option>
+                                    <option value="gemini-transcribe-live-1">Gemini Transcribe Live 1 (Latest — 50K TPM)</option>
+                                    <option value="gemini-3.5-transcribe-live">Gemini 3.5 Transcribe Live (Backup — 20K TPM)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="translateModelSelect">Translate Model (Text-to-Text)</label>
+                                <select id="translateModelSelect">
+                                    <option value="auto" selected>Auto — Smart Fallback (Recommended)</option>
+                                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Latest &amp; Fast — 15 RPM / 250K TPM / 500 RPD)</option>
+                                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Backup — 15 RPM / 250K TPM / 500 RPD)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <p class="privacy-notice">
+                            Free Tier prompts may be used by Google to improve products (<strong>Paid Tier: No</strong>). Free Tier stops at <code>HTTP 429</code> and never auto-charges.
+                        </p>
+
+                        <div class="panel-feedback" id="apiFeedback" role="alert"></div>
+
+                        <div class="panel-actions">
+                            <button type="button" class="secondary-btn" id="cancelSetupApiBtn" onclick="closeSetupView()" style="display: none;">Back to Editor</button>
+                            <button type="button" class="cta-btn" id="saveApiModeBtn" onclick="saveApiMode()">Save &amp; Start</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Editor Workspace -->
+            <section class="editor-workspace" id="editorWorkspace">
+                <div class="session-header" id="sessionHeader" style="display: none;">
+                    <div class="session-normal-bar" id="sessionNormalBar">
+                        <h2 id="currentSessionTitle" dir="auto">New Dictation</h2>
+                        <div class="session-header-actions">
+                            <button type="button" class="secondary-btn" onclick="copyFullSession()" title="Copy entire session" data-i18n="copy_session">Copy Session</button>
+                            <button type="button" class="secondary-btn" id="selectModeBtn" onclick="toggleSelectionMode()" title="Select paragraphs" data-i18n="select">Select</button>
+                        </div>
+                    </div>
+
+                    <div class="contextual-action-bar" id="contextualActionBar" style="display: none;" role="region" aria-label="Selection actions">
+                        <div class="cab-left">
+                            <span class="cab-count" id="selectionCountLabel">0 of 0 selected</span>
+                            <button type="button" class="secondary-btn cab-btn" id="selectAllToggleBtn" onclick="toggleSelectAllBlocks()" data-i18n="select_all">Select All</button>
+                        </div>
+                        <div class="cab-right">
+                            <button type="button" class="cta-btn cab-btn" onclick="copySelected()" data-i18n="copy_selected">Copy Selected</button>
+                            <button type="button" class="danger-btn cab-btn" onclick="deleteSelected()" data-i18n="delete_selected">Delete Selected</button>
+                            <button type="button" class="secondary-btn cab-btn" onclick="toggleSelectionMode()" data-i18n="done">Done</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="main-content" id="mainContentScroll">
+                    <div class="empty-state" id="emptyState" style="display: none;">
+                        <h2 data-i18n="empty_title">No Dictation Session Open</h2>
+                        <p data-i18n="empty_desc">Start a new dictation session or click the microphone button below to begin speaking in any language.</p>
+                        <div class="empty-state-actions">
+                            <button type="button" class="cta-btn" onclick="createNewSession()" data-i18n="new_dictation">New Dictation</button>
+                            <button type="button" class="secondary-btn" onclick="openSetupView()" data-i18n="switch_mode">Switch Mode</button>
+                        </div>
+                    </div>
+
+                    <div id="editor" style="font-size: 15px;"></div>
+                </div>
+
+                <!-- Studio Mic Button -->
+                <div class="fab-mic-container">
+                    <div class="status-pill hidden" id="statusText" role="status" aria-live="polite">
+                        <span id="statusLabel">Ready</span>
+                    </div>
+                    <button type="button" class="mic-btn" id="micBtn" onclick="toggleSpeech()" title="Start or Stop Dictation" aria-label="Toggle microphone dictation">
+                        <span class="ripple-1" aria-hidden="true"></span>
+                        <span class="ripple-2" aria-hidden="true"></span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/>
+                            <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+                        </svg>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Inline Settings & About View (No Popup Modal) -->
+            <section class="settings-inline-view" id="settingsInlineView" aria-label="Settings and About" style="display: none;">
+                <div class="settings-page-header">
+                    <h1 data-i18n="settings_title">Settings</h1>
+                    <button type="button" class="secondary-btn" onclick="closeSettings()" data-i18n="back_to_editor">Back to Editor</button>
+                </div>
+
+                <div class="settings-page-grid">
+                    <nav class="settings-nav" role="tablist" aria-label="Settings sections">
+                        <button type="button" class="settings-tab active" data-tab="general" onclick="switchSettingsTab('general')" role="tab" aria-selected="true" data-i18n="tab_general">General</button>
+                        <button type="button" class="settings-tab" data-tab="audio" onclick="switchSettingsTab('audio')" role="tab" aria-selected="false" data-i18n="tab_audio">Audio</button>
+                        <button type="button" class="settings-tab" data-tab="dictation" onclick="switchSettingsTab('dictation')" role="tab" aria-selected="false" data-i18n="tab_dictation">Dictation</button>
+                        <button type="button" class="settings-tab" data-tab="privacy" onclick="switchSettingsTab('privacy')" role="tab" aria-selected="false" data-i18n="tab_privacy">Privacy &amp; Data</button>
+                        <button type="button" class="settings-tab" data-tab="about" onclick="switchSettingsTab('about')" role="tab" aria-selected="false" data-i18n="tab_about">About</button>
+                    </nav>
+
+                    <div class="settings-page-body">
+                        <div class="settings-tab-panel active" id="tabPanel-general">
+                            <div class="settings-row">
+                                <strong data-i18n="ui_language">Interface Language</strong>
+                                <select id="uiLanguageSelect" onchange="changeUiLanguage(this.value)">
+                                    <option value="en">English (LTR)</option>
+                                    <option value="ur">اردو (RTL)</option>
+                                </select>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="theme_mode">Appearance Theme</strong>
+                                <select id="themeModeSelect" onchange="setTheme(this.value)">
+                                    <option value="system" data-i18n="theme_system">System (Auto)</option>
+                                    <option value="dark" data-i18n="theme_dark">Dark</option>
+                                    <option value="light" data-i18n="theme_light">Light</option>
+                                </select>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="font_size">Editor Font Size</strong>
+                                <div class="font-controls">
+                                    <button type="button" class="secondary-btn" onclick="changeFontSize(-1)" title="Decrease Font">A-</button>
+                                    <button type="button" class="secondary-btn" onclick="resetFontSize()" title="Reset Font">Reset</button>
+                                    <button type="button" class="secondary-btn" onclick="changeFontSize(1)" title="Increase Font">A+</button>
+                                </div>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="autostart_label">Launch at System Startup</strong>
+                                <button type="button" class="polish-pill" id="autostartToggle" onclick="toggleAutostart()">OFF</button>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="auto_updates_label">Automatically Check for Updates</strong>
+                                <button type="button" class="polish-pill active" id="autoUpdatesToggle" onclick="toggleAutoUpdates()">ON</button>
+                            </div>
+                        </div>
+
+                        <div class="settings-tab-panel" id="tabPanel-audio">
+                            <div class="settings-row">
+                                <strong data-i18n="mic_device">Microphone Device</strong>
+                                <select id="audioDeviceSelect" onchange="persistConfig({ audio_device: this.value })" style="max-width: 300px;">
+                                    <option value="default">System Default Microphone</option>
+                                </select>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="audio_chime">Audio Start/Stop Chime</strong>
+                                <button type="button" class="polish-pill active" id="audioChimeToggle" onclick="toggleAudioChime()">ON</button>
+                            </div>
+                        </div>
+
+                        <div class="settings-tab-panel" id="tabPanel-dictation">
+                            <div class="settings-row">
+                                <strong data-i18n="engine_mode">Voice Engine &amp; Mode</strong>
+                                <button type="button" class="cta-btn" onclick="closeSettings(); openSetupView();" data-i18n="change_mode">Open Mode Setup</button>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="injection_mode">Floating Mic Text Input</strong>
+                                <select id="injectionModeSelect" onchange="persistConfig({ injection_mode: this.value })" style="max-width: 300px;">
+                                    <option value="auto" data-i18n="inj_auto">Auto (IBus IME, then Clipboard Restore)</option>
+                                    <option value="ibus" data-i18n="inj_ibus">Official IBus Direct IME Only</option>
+                                    <option value="clipboard" data-i18n="inj_clipboard">Clipboard Restore Fallback</option>
+                                </select>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="floating_mic">Floating Mic</strong>
+                                <div class="font-controls">
+                                    <button type="button" class="secondary-btn" onclick="toggleFloatingOverlay()">Show / Hide</button>
+                                    <button type="button" class="secondary-btn" onclick="resetFloatingOverlayPosition()" data-i18n="reset_pill_pos">Reset Position</button>
+                                </div>
+                            </div>
+                            <div class="settings-row">
+                                <div>
+                                    <strong data-i18n="ibus_direct_typing">Direct Cursor Typing (IBus)</strong>
+                                    <div class="settings-substatus" id="ibusStatusText">Checking status...</div>
+                                </div>
+                                <button type="button" class="cta-btn" id="enableIbusBtn" onclick="enableIbusDirectTyping()" data-i18n="enable_direct_typing">Enable Direct Typing</button>
+                            </div>
+                            <div class="settings-row">
+                                <div>
+                                    <strong data-i18n="global_hotkey">Global Shortcut</strong>
+                                    <div class="settings-substatus" id="hotkeyStatusText">Checking shortcut...</div>
+                                </div>
+                                <div class="font-controls">
+                                    <input type="text" id="hotkeyInput" class="hotkey-input" readonly value="<Control><Alt>v" placeholder="Press keys..." aria-label="Record custom global shortcut">
+                                    <button type="button" class="secondary-btn" id="installHotkeyBtn" onclick="installGlobalHotkey()" data-i18n="apply_shortcut">Apply Shortcut</button>
+                                </div>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="save_floating_history">Save Floating Mic to History</strong>
+                                <button type="button" class="polish-pill active" id="saveFloatingHistoryToggle" onclick="toggleSaveFloatingHistory()">ON</button>
+                            </div>
+                            <div class="settings-row settings-row-col">
+                                <div class="settings-row-head">
+                                    <strong data-i18n="custom_dictionary">Custom Dictionary</strong>
+                                    <button type="button" class="secondary-btn" onclick="saveCustomDictionary()" data-i18n="save_dictionary">Save Dictionary</button>
+                                </div>
+                                <textarea id="customDictionaryInput" class="custom-dict-textarea" rows="3" placeholder="Enter custom names or terms (one per line or comma-separated), e.g. Vespronix, Antigravity"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="settings-tab-panel" id="tabPanel-privacy">
+                            <div class="settings-row">
+                                <strong>Local Storage</strong>
+                                <button type="button" class="secondary-btn" onclick="openDataFolder()" data-i18n="open_data_folder">Open Local Data Folder</button>
+                            </div>
+                            <div class="settings-row">
+                                <strong>Export Session</strong>
+                                <div class="font-controls">
+                                    <button type="button" class="secondary-btn" onclick="exportCurrentSession('txt')" data-i18n="export_txt">Export (TXT)</button>
+                                    <button type="button" class="secondary-btn" onclick="exportCurrentSession('md')" data-i18n="export_md">Export (MD)</button>
+                                </div>
+                            </div>
+                            <div class="settings-row">
+                                <strong>Danger Zone</strong>
+                                <div class="font-controls">
+                                    <button type="button" class="danger-btn" onclick="clearAllHistory()" data-i18n="clear_history">Clear All History</button>
+                                    <button type="button" class="secondary-btn" onclick="resetAppSettings()" data-i18n="reset_app">Reset Defaults</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="settings-tab-panel" id="tabPanel-about">
+                            <div class="about-hero">
+                                <img src="icon.svg" alt="VX Voice Input" class="about-logo">
+                                <div class="about-heading">
+                                    <h3>VX Voice Input <span class="version-badge">v2.3.0</span></h3>
+                                    <p data-i18n="about_tagline">Speak in any language, write in any language.</p>
+                                </div>
+                            </div>
+                            <div class="about-meta">
+                                <p><strong>Publisher:</strong> Vespronix</p>
+                                <p><strong>Copyright:</strong> &copy; 2026 Vespronix</p>
+                                <p><strong>Website:</strong> <a href="https://vespronix.com" class="ext-link" target="_blank" rel="noopener noreferrer">vespronix.com</a></p>
+                                <p><strong>Support:</strong> <a href="mailto:support@vespronix.com" class="ext-link">support@vespronix.com</a></p>
+                                <p id="updateStatusText" class="settings-substatus"></p>
+                            </div>
+                            <div class="about-actions">
+                                <button type="button" class="secondary-btn" id="checkUpdatesBtn" onclick="manualCheckForUpdates()" data-i18n="check_updates">Check for Updates</button>
+                                <button type="button" class="secondary-btn" onclick="copyDebugInfo()" data-i18n="copy_debug">Copy Debug Info</button>
+                                <button type="button" class="cta-btn" onclick="reportBug()" data-i18n="report_bug">Report a Bug</button>
+                                <button type="button" class="secondary-btn" onclick="showInfoModal('MIT License', 'MIT License\n\nCopyright (c) 2026 Vespronix\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files to deal in the Software without restriction.')" data-i18n="view_license">MIT License</button>
+                                <button type="button" class="secondary-btn" onclick="showInfoModal('Privacy Policy', 'VX Voice Input stores your history locally in SQLite and secures your Gemini API key using the OS Keyring (libsecret) with 0600 fallback. Vespronix collects zero telemetry. In API Mode, Google AI Studio Free Tier prompts may be used by Google to improve products (Paid Tier: No).')" data-i18n="view_privacy">Privacy Policy</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Thin Footer -->
+            <footer class="ultra-thin-footer">
+                <span data-i18n="powered_by">Powered by Vespronix</span> |
+                <a href="https://vespronix.com" class="ext-link" target="_blank" rel="noopener noreferrer">vespronix.com</a>
+            </footer>
+        </main>
+    </div>
+
+    <!-- Custom Vespronix Confirm / Prompt Dialog -->
+    <div class="modal-overlay" id="appDialogModal" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle">
+        <div class="modal-content dialog-content">
+            <h2 id="appDialogTitle">Confirm</h2>
+            <p class="dialog-message" id="appDialogMessage"></p>
+            <input type="text" id="appDialogInput" class="dialog-input" style="display: none;" autocomplete="off">
+            <div class="dialog-actions">
+                <button type="button" class="secondary-btn" id="appDialogCancelBtn">Cancel</button>
+                <button type="button" class="cta-btn" id="appDialogConfirmBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="i18n.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>

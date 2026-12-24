@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.vespronix.vx-voice-input</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>VX Voice Input</name>
+  <summary>Speak in any language, write in any language</summary>
+  <developer_name>Vespronix</developer_name>
+  <description>
+    <p>
+      VX Voice Input is a dual-mode multilingual voice dictation and translation studio
+      by Vespronix. It supports free Browser Mode (Chrome/Edge Web Speech API) and
+      standalone Gemini API Mode (BYOK) with 99 world languages, per-language Google Noto
+      typography, Smart Polish self-correction, a sticky non-focus-stealing floating mic
+      HUD, and official Linux IBus direct cursor input.
+    </p>
+  </description>
+  <launchable type="desktop-id">vx-voice-input.desktop</launchable>
+  <url type="homepage">https://vespronix.com</url>
+  <url type="help">mailto:support@vespronix.com</url>
+  <categories>
+    <category>Utility</category>
+    <category>Office</category>
+    <category>AudioVideo</category>
+  </categories>
+  <releases>
+    <release version="2.3.0" date="2026-12-24">
+      <description>
+        <p>Auto-start and automatic update checking enabled by default (also after Reset Defaults), custom global shortcut recorder, native Windows (Win32 SendInput + DPAPI + Run registry) and macOS (Keychain + LaunchAgent + Accessibility) support, and 3-OS GitHub Actions release pipeline (.deb, .exe, .dmg).</p>
+      </description>
+    </release>
+    <release version="2.2.0" date="2026-12-24">
+      <description>
+        <p>IBus postinst cache refresh, automatic GNOME Input Sources registration, continuous live preedit dictation with Smart Polish commit, XDG Autostart (--background), real audio chimes, Ctrl+Alt+V global shortcut, custom dictionary, pinned session action bar, balanced Nastaliq sizing, and non-intrusive GitHub Releases stable update checker.</p>
+      </description>
+    </release>
+    <release version="2.0.0" date="2026-12-24">
+      <description>
+        <p>Official IBus Input Method Engine, libsecret keyring storage, fixed-size floating HUD with waveform and theme sync, tabbed Settings, About dialog with one-click Report a Bug email, English/Urdu UI i18n, and automated unit test suite.</p>
+      </description>
+    </release>
+  </releases>
+</component>

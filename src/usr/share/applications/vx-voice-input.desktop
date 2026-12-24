@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=VX Voice Input
+Comment=Speak in any language, write in any language — Vespronix Dictation & Translation Studio
+Exec=/usr/bin/vx-voice-input
+Icon=vx-voice-input
+Terminal=false
+Type=Application
+Categories=Utility;Office;AudioVideo;
+StartupWMClass=vx-voice-input
