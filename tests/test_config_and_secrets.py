@@ -56,8 +56,9 @@ class TestConfigAndSecrets(unittest.TestCase):
         self.assertEqual(saved["pill_x"], 300)
         self.assertEqual(saved["pill_y"], 400)
 
-        mode = stat.S_IMODE(os.stat(paths.get_config_path()).st_mode)
-        self.assertEqual(mode, 0o600)
+        if os.name == "posix":
+            mode = stat.S_IMODE(os.stat(paths.get_config_path()).st_mode)
+            self.assertEqual(mode, 0o600)
 
         pub = config_store.get_public_config()
         self.assertNotIn("api_key", pub)

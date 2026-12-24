@@ -27,6 +27,7 @@ class TestAutostart(unittest.TestCase):
             os.environ["XDG_CONFIG_HOME"] = self._old_xdg
         self._tmp.cleanup()
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux XDG autostart test")
     def test_enable_and_disable_autostart(self) -> None:
         self.assertFalse(autostart.is_autostart_enabled())
         self.assertTrue(autostart.set_autostart(True))

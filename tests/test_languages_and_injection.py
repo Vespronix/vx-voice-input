@@ -38,6 +38,7 @@ class TestLanguagesAndInjection(unittest.TestCase):
         self.assertEqual(ur["font_scale"], 1.06)
         self.assertEqual(ur["line_height"], 2.1)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux IBus IME test")
     def test_ibus_commit_preferred_zero_clipboard(self) -> None:
         clip = _FakeClipboard("keep-me")
         ok, msg = text_inject.inject_text(

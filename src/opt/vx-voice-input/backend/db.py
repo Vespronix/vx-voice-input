@@ -1,10 +1,12 @@
 """Unified SQLite session history shared across API Mode, Chrome, and Edge."""
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Iterator
 from typing import Any
 
 from .paths import ensure_app_dirs, get_history_db_path
@@ -12,13 +14,21 @@ from .paths import ensure_app_dirs, get_history_db_path
 _LOCK = threading.Lock()
 
 
-def _connect() -> sqlite3.Connection:
+@contextlib.contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
     ensure_app_dirs()
     db_path = get_history_db_path()
     conn = sqlite3.connect(str(db_path), timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
