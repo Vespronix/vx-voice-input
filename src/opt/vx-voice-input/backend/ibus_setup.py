@@ -90,15 +90,39 @@ def get_ibus_status(
         "gnome_source_added": gnome_source_added,
         "socket_active": socket_active,
         "current_engine": current_engine,
-        "ready": bool(ibus_bin and engine_registered and gnome_source_added),
+        "ready": bool(ibus_bin and engine_registered),
     }
+
+
+def remove_from_gnome_sources(
+    _which: Callable[[str], str | None] | None = None,
+    _runner: Callable[..., subprocess.CompletedProcess] | None = None,
+) -> bool:
+    """Remove legacy ('ibus', 'vx-voice-input') entry from GNOME top-bar language switcher."""
+    which_fn = _which or shutil.which
+    gsettings_bin = which_fn("gsettings")
+    if not gsettings_bin:
+        return True
+    src = _run_cmd([gsettings_bin, "get", GNOME_SCHEMA, "sources"], runner=_runner)
+    if not src or src.returncode != 0:
+        return False
+    sources = _parse_gsettings_sources(src.stdout or "")
+    target = ("ibus", ENGINE_NAME)
+    if target not in sources:
+        return True
+    cleaned = [entry for entry in sources if entry != target]
+    updated = _run_cmd(
+        [gsettings_bin, "set", GNOME_SCHEMA, "sources", _format_gsettings_sources(cleaned)],
+        runner=_runner,
+    )
+    return bool(updated and updated.returncode == 0)
 
 
 def ensure_ibus_registered(
     _which: Callable[[str], str | None] | None = None,
     _runner: Callable[..., subprocess.CompletedProcess] | None = None,
 ) -> tuple[bool, str]:
-    """Refresh user IBus cache and add ('ibus', 'vx-voice-input') to GNOME Input Sources."""
+    """Refresh user IBus cache silently without cluttering the GNOME top-bar language switcher."""
     which_fn = _which or shutil.which
     ibus_bin = which_fn("ibus")
     if not ibus_bin:
@@ -123,21 +147,36 @@ def ensure_ibus_registered(
     if not engine_found:
         return False, "VX Voice Input IBus engine not found. Reinstall the .deb package or re-login."
 
-    gsettings_bin = which_fn("gsettings")
-    if gsettings_bin:
-        src = _run_cmd([gsettings_bin, "get", GNOME_SCHEMA, "sources"], runner=_runner)
-        if src and src.returncode == 0:
-            sources = _parse_gsettings_sources(src.stdout or "")
-            if ("ibus", ENGINE_NAME) not in sources:
-                sources.append(("ibus", ENGINE_NAME))
-                updated = _run_cmd(
-                    [gsettings_bin, "set", GNOME_SCHEMA, "sources", _format_gsettings_sources(sources)],
-                    runner=_runner,
-                )
-                if not updated or updated.returncode != 0:
-                    return False, "Could not add VX Voice Input to GNOME Input Sources."
+    # Keep IBus daemon aware of the engine, but never add it to GNOME's taskbar language switcher.
+    remove_from_gnome_sources(_which=which_fn, _runner=_runner)
+    return True, "Direct cursor typing (IBus) is enabled in background (no taskbar keyboard clutter)."
 
-    return True, "Direct cursor typing (IBus) is enabled."
+
+def _add_to_gnome_sources(
+    _which: Callable[[str], str | None] | None = None,
+    _runner: Callable[..., subprocess.CompletedProcess] | None = None,
+) -> bool:
+    """Temporarily append ('ibus', 'vx-voice-input') to GNOME sources during active dictation.
+
+    Returns True if the entry was newly added, False if already present or unavailable.
+    """
+    which_fn = _which or shutil.which
+    gsettings_bin = which_fn("gsettings")
+    if not gsettings_bin:
+        return False
+    src = _run_cmd([gsettings_bin, "get", GNOME_SCHEMA, "sources"], runner=_runner)
+    if not src or src.returncode != 0:
+        return False
+    sources = _parse_gsettings_sources(src.stdout or "")
+    target = ("ibus", ENGINE_NAME)
+    if target in sources:
+        return False
+    sources.append(target)
+    updated = _run_cmd(
+        [gsettings_bin, "set", GNOME_SCHEMA, "sources", _format_gsettings_sources(sources)],
+        runner=_runner,
+    )
+    return bool(updated and updated.returncode == 0)
 
 
 def activate_for_dictation(
@@ -146,7 +185,7 @@ def activate_for_dictation(
     _runner: Callable[..., subprocess.CompletedProcess] | None = None,
     _socket_check: Callable[[], bool] | None = None,
 ) -> str | None:
-    """Switch active IBus engine to vx-voice-input for live preedit; return previous engine name."""
+    """Temporarily enable vx-voice-input for live preedit; return previous engine name."""
     which_fn = _which or shutil.which
     sock_fn = _socket_check or text_inject.is_ibus_available
     ibus_bin = which_fn("ibus")
@@ -154,17 +193,28 @@ def activate_for_dictation(
         return None
 
     status = get_ibus_status(_which=which_fn, _runner=_runner, _socket_check=sock_fn)
-    if not status["engine_registered"] or not status["gnome_source_added"]:
+    if not status["engine_registered"]:
         ok, _ = ensure_ibus_registered(_which=which_fn, _runner=_runner)
         if not ok:
             return None
 
     previous_engine = status.get("current_engine") or ""
     if previous_engine == ENGINE_NAME:
-        return None
+        return "xkb:us::eng"
+
+    newly_added = _add_to_gnome_sources(_which=which_fn, _runner=_runner)
+    if newly_added and _runner is None:
+        time.sleep(0.25)
 
     switched = _run_cmd([ibus_bin, "engine", ENGINE_NAME], runner=_runner)
-    if not switched or switched.returncode != 0:
+    switch_ok = bool(switched and switched.returncode == 0)
+    if not switch_ok and _runner is None:
+        # On Ubuntu GNOME Wayland, `ibus engine <name>` may return exit code 1 even after switching.
+        verify = _run_cmd([ibus_bin, "engine"], runner=_runner)
+        if verify and verify.returncode == 0 and (verify.stdout or "").strip() == ENGINE_NAME:
+            switch_ok = True
+    if not switch_ok:
+        remove_from_gnome_sources(_which=which_fn, _runner=_runner)
         return None
 
     deadline = time.monotonic() + max(0.0, wait_seconds)
@@ -173,7 +223,7 @@ def activate_for_dictation(
             break
         time.sleep(0.05)
 
-    return previous_engine or None
+    return previous_engine or "xkb:us::eng"
 
 
 def restore_engine(
@@ -181,11 +231,9 @@ def restore_engine(
     _which: Callable[[str], str | None] | None = None,
     _runner: Callable[..., subprocess.CompletedProcess] | None = None,
 ) -> None:
-    """Restore the user's previous keyboard engine after dictation finishes."""
-    if not previous_engine or previous_engine == ENGINE_NAME:
-        return
+    """Restore previous keyboard engine and immediately remove vx-voice-input from GNOME taskbar."""
     which_fn = _which or shutil.which
     ibus_bin = which_fn("ibus")
-    if not ibus_bin:
-        return
-    _run_cmd([ibus_bin, "engine", previous_engine], runner=_runner)
+    if previous_engine and previous_engine != ENGINE_NAME and ibus_bin:
+        _run_cmd([ibus_bin, "engine", previous_engine], runner=_runner)
+    remove_from_gnome_sources(_which=which_fn, _runner=_runner)

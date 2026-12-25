@@ -176,3 +176,18 @@ def read_recent_summary(max_events: int = 25, max_errors: int = 15, max_chars: i
     if len(out) > max_chars:
         out = "...\n" + out[-(max_chars - 4) :]
     return out
+
+
+def close_logger() -> None:
+    """Close and detach all file handlers (releases log file lock cleanly on Windows)."""
+    global _INITIALIZED, _INIT_DIR
+    logger = logging.getLogger("vx_voice_input")
+    with _LOCK:
+        for h in list(logger.handlers):
+            logger.removeHandler(h)
+            try:
+                h.close()
+            except Exception:
+                pass
+        _INITIALIZED = False
+        _INIT_DIR = ""

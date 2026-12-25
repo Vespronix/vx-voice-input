@@ -3,7 +3,7 @@
     <name>com.vespronix.VXVoiceInput</name>
     <description>VX Voice Input — Direct Voice Typing Engine</description>
     <exec>/usr/bin/python3 /opt/vx-voice-input/ibus_engine.py --ibus</exec>
-    <version>2.1.0</version>
+    <version>2.6.1</version>
     <author>Vespronix &lt;support@vespronix.com&gt;</author>
     <license>MIT</license>
     <homepage>https://vespronix.com</homepage>
@@ -11,7 +11,8 @@
     <engines>
         <engine>
             <name>vx-voice-input</name>
-            <language>ur</language>
+            <language>other</language>
+            <symbol>VX</symbol>
             <license>MIT</license>
             <author>Vespronix</author>
             <icon>/usr/share/pixmaps/vx-voice-input.svg</icon>

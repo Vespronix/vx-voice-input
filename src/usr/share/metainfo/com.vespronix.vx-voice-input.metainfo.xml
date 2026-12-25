@@ -24,6 +24,11 @@
     <category>AudioVideo</category>
   </categories>
   <releases>
+    <release version="2.6.1" date="2026-12-25">
+      <description>
+        <p>Use an ephemeral Linux IBus engine that activates only during active Floating Mic dictation and immediately removes itself from the GNOME taskbar language switcher on stop, auto-clean legacy entries on startup, update IBus metadata to language=other and symbol=VX, and fix Windows CI logger file-handle cleanup.</p>
+      </description>
+    </release>
     <release version="2.6.0" date="2026-12-25">
       <description>
         <p>OWASP/NIST SP 800-92 7-day rolling diagnostic logger with automatic API key/token redaction, default 7-day Copy Debug Info, auto-populated Report a Bug email + Export 7-Day Logs, unified multi-OS icons (.ico, .icns, Windows AppUserModelID), macOS Safari support, Edge network error guidance, offline rule-based polish, and Browser Mode Floating Mic bridge.</p>

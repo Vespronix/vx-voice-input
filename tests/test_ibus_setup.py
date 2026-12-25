@@ -24,28 +24,55 @@ class TestIbusSetup(unittest.TestCase):
             "[('xkb', 'us'), ('xkb', 'pk'), ('ibus', 'vx-voice-input')]",
         )
 
-    def test_ensure_ibus_registered_adds_gnome_source(self) -> None:
-        calls: list[list[str]] = []
+    def test_ensure_ibus_registered_removes_legacy_gnome_source_and_never_adds(self) -> None:
+        # Case A: legacy ('ibus', 'vx-voice-input') entry must be removed from GNOME taskbar list.
+        calls_a: list[list[str]] = []
 
         def fake_which(name: str) -> str | None:
             return f"/usr/bin/{name}" if name in ("ibus", "gsettings") else None
 
-        def fake_run(args, **_kwargs):
-            calls.append(list(args))
+        def fake_run_a(args, **_kwargs):
+            calls_a.append(list(args))
+            if args[:2] == ["/usr/bin/ibus", "list-engine"]:
+                return subprocess.CompletedProcess(args, 0, stdout="  vx-voice-input - VX Voice Input\n", stderr="")
+            if args[:4] == ["/usr/bin/gsettings", "get", ibus_setup.GNOME_SCHEMA, "sources"]:
+                return subprocess.CompletedProcess(
+                    args,
+                    0,
+                    stdout="[('xkb', 'us'), ('xkb', 'pk'), ('ibus', 'vx-voice-input')]\n",
+                    stderr="",
+                )
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+        ok_a, msg_a = ibus_setup.ensure_ibus_registered(_which=fake_which, _runner=fake_run_a)
+        self.assertTrue(ok_a, msg_a)
+        set_calls_a = [
+            c for c in calls_a if len(c) >= 4 and c[:4] == ["/usr/bin/gsettings", "set", ibus_setup.GNOME_SCHEMA, "sources"]
+        ]
+        self.assertEqual(len(set_calls_a), 1)
+        self.assertEqual(set_calls_a[0][4], "[('xkb', 'us'), ('xkb', 'pk')]")
+
+        # Case B: clean sources list must NOT be modified at all.
+        calls_b: list[list[str]] = []
+
+        def fake_run_b(args, **_kwargs):
+            calls_b.append(list(args))
             if args[:2] == ["/usr/bin/ibus", "list-engine"]:
                 return subprocess.CompletedProcess(args, 0, stdout="  vx-voice-input - VX Voice Input\n", stderr="")
             if args[:4] == ["/usr/bin/gsettings", "get", ibus_setup.GNOME_SCHEMA, "sources"]:
                 return subprocess.CompletedProcess(args, 0, stdout="[('xkb', 'us'), ('xkb', 'pk')]\n", stderr="")
             return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
-        ok, msg = ibus_setup.ensure_ibus_registered(_which=fake_which, _runner=fake_run)
-        self.assertTrue(ok, msg)
-        set_calls = [c for c in calls if len(c) >= 4 and c[:4] == ["/usr/bin/gsettings", "set", ibus_setup.GNOME_SCHEMA, "sources"]]
-        self.assertEqual(len(set_calls), 1)
-        self.assertIn("('ibus', 'vx-voice-input')", set_calls[0][4])
+        ok_b, msg_b = ibus_setup.ensure_ibus_registered(_which=fake_which, _runner=fake_run_b)
+        self.assertTrue(ok_b, msg_b)
+        set_calls_b = [
+            c for c in calls_b if len(c) >= 4 and c[:4] == ["/usr/bin/gsettings", "set", ibus_setup.GNOME_SCHEMA, "sources"]
+        ]
+        self.assertEqual(set_calls_b, [])
 
     def test_activate_and_restore_engine(self) -> None:
         calls: list[list[str]] = []
+        state = {"sources": "[('xkb', 'us'), ('xkb', 'pk')]"}
 
         def fake_which(name: str) -> str | None:
             return f"/usr/bin/{name}" if name in ("ibus", "gsettings") else None
@@ -57,7 +84,10 @@ class TestIbusSetup(unittest.TestCase):
             if args == ["/usr/bin/ibus", "engine"]:
                 return subprocess.CompletedProcess(args, 0, stdout="xkb:us::eng\n", stderr="")
             if args[:4] == ["/usr/bin/gsettings", "get", ibus_setup.GNOME_SCHEMA, "sources"]:
-                return subprocess.CompletedProcess(args, 0, stdout="[('xkb', 'us'), ('ibus', 'vx-voice-input')]\n", stderr="")
+                return subprocess.CompletedProcess(args, 0, stdout=state["sources"] + "\n", stderr="")
+            if args[:4] == ["/usr/bin/gsettings", "set", ibus_setup.GNOME_SCHEMA, "sources"]:
+                state["sources"] = args[4]
+                return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
             return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
         prev = ibus_setup.activate_for_dictation(
@@ -67,10 +97,12 @@ class TestIbusSetup(unittest.TestCase):
             _socket_check=lambda: True,
         )
         self.assertEqual(prev, "xkb:us::eng")
+        self.assertIn("('ibus', 'vx-voice-input')", state["sources"])
         self.assertIn(["/usr/bin/ibus", "engine", "vx-voice-input"], calls)
 
         ibus_setup.restore_engine(prev, _which=fake_which, _runner=fake_run)
         self.assertIn(["/usr/bin/ibus", "engine", "xkb:us::eng"], calls)
+        self.assertEqual(state["sources"], "[('xkb', 'us'), ('xkb', 'pk')]")
 
 
 if __name__ == "__main__":

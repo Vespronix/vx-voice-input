@@ -22,6 +22,7 @@ class TestV26Features(unittest.TestCase):
         os.environ["VX_VOICE_INPUT_STATE_DIR"] = self._tmp.name
 
     def tearDown(self) -> None:
+        logger.close_logger()
         if self._old_state is None:
             os.environ.pop("VX_VOICE_INPUT_STATE_DIR", None)
         else:

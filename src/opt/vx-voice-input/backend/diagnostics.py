@@ -10,7 +10,7 @@ from typing import Any
 
 from . import config_store, ibus_setup, logger, secrets_store, text_inject
 
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.6.1"
 SUPPORT_EMAIL = "support@vespronix.com"
 
 

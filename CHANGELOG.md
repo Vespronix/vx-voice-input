@@ -2,6 +2,12 @@
 
 All notable changes to **VX Voice Input** are documented in this file.
 
+## [2.6.1] - 2026-12-25
+### Fixed
+- **Ephemeral Linux IBus Engine (No Permanent GNOME Language Bar Clutter):** Removed permanent addition of `('ibus', 'vx-voice-input')` to `org.gnome.desktop.input-sources` and added automatic cleanup on startup. During active Floating Mic dictation on GNOME Wayland, `vx-voice-input` is activated temporarily and immediately removed from the taskbar language switcher on stop, keeping only the user's own keyboards (`en`, `ur`).
+- **IBus Engine Metadata Hygiene:** Changed `<language>ur</language>` to `<language>other</language>` and added `<symbol>VX</symbol>` in `vx-voice-input.xml` (and `ibus_engine.py`) so it never collides with a user's Urdu keyboard (`ur₁` / `ur₂`).
+- **Windows CI Logger Teardown:** Added `logger.close_logger()` and called it in `tests/test_v26_features.py` `tearDown()` to eliminate `WinError 32` file-lock errors on Windows.
+
 ## [2.6.0] - 2026-12-25
 ### Added
 - **7-Day OWASP / NIST SP 800-92 Rolling Diagnostic Logger (`backend/logger.py`):** Daily rotation (`backupCount=7`), auto secret/token redaction, `Copy Debug Info` copies full 7-day logs by default, `Report a Bug` auto-populates recent errors & last 25 events in email AND copies full 7-day logs to clipboard, plus `Export 7-Day Logs` download button in `About`.
