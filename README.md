@@ -32,18 +32,18 @@ A standalone-first, cross-platform multilingual voice dictation and translation 
 
 ## Downloads & Installation
 
-All official builds are automatically produced for Linux, Windows, and macOS via **GitHub Actions** and published to [GitHub Releases](https://github.com/vespronix/vx-voice-input/releases) with `SHA256SUMS.txt`.
+All official builds are automatically produced for Linux, Windows, and macOS via **GitHub Actions** and published to the [latest GitHub Release](https://github.com/Vespronix/vx-voice-input/releases/latest) with `SHA256SUMS.txt`.
 
 ### Ubuntu / Debian (`.deb`)
 ```bash
-sudo apt install ./vx-voice-input_2.4.0_all.deb
+sudo apt install ./vx-voice-input_<version>_all.deb
 ```
 
 ### Windows (`.exe`)
-Download `VX-Voice-Input-2.4.0-Windows-x64-Setup.exe` from the latest GitHub Release and run it.
+Download `VX-Voice-Input-<version>-Windows-x64-Setup.exe` from the [latest GitHub Release](https://github.com/Vespronix/vx-voice-input/releases/latest) and run the installer.
 
 ### macOS (`.dmg`)
-Download `VX-Voice-Input-2.4.0-macOS-AppleSilicon.dmg` from the latest GitHub Release, open it, and drag **VX Voice Input** into **Applications**. Grant Microphone & Accessibility permissions when prompted.
+Download `VX-Voice-Input-<version>-macOS-AppleSilicon.dmg` from the [latest GitHub Release](https://github.com/Vespronix/vx-voice-input/releases/latest), open it, and drag **VX Voice Input** into **Applications**. Grant Microphone & Accessibility permissions when prompted.
 
 ---
 
