@@ -14,8 +14,8 @@ jobs:
   test-and-build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Compile check
@@ -29,7 +29,7 @@ jobs:
       - name: Build Debian package (.deb)
         run: chmod +x packaging/linux/build-deb.sh && ./packaging/linux/build-deb.sh
       - name: Upload Linux .deb artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vx-voice-input-linux-deb
           path: dist/*.deb
@@ -37,8 +37,8 @@ jobs:
   test-and-build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Compile check
@@ -53,7 +53,7 @@ jobs:
         shell: pwsh
         run: ./packaging/windows/build-windows.ps1
       - name: Upload Windows .exe artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vx-voice-input-windows-exe
           path: dist/*.exe
@@ -61,8 +61,8 @@ jobs:
   test-and-build-macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Compile check
@@ -76,7 +76,7 @@ jobs:
       - name: Build macOS disk image (.dmg)
         run: chmod +x packaging/macos/build-macos.sh && ./packaging/macos/build-macos.sh
       - name: Upload macOS .dmg artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vx-voice-input-macos-dmg
           path: dist/*.dmg
@@ -89,7 +89,7 @@ jobs:
       contents: write
     steps:
       - name: Download all OS release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: release-assets
           merge-multiple: true
