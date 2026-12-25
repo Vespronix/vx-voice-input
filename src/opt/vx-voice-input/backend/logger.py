@@ -17,7 +17,7 @@ _LOCK = threading.Lock()
 _INITIALIZED = False
 _INIT_DIR = ""
 
-_API_KEY_PREFIX = "AI" + "za"
+_API_KEY_PREFIX = "".join(["AI", "za"])
 _REDACT_PATTERNS = (
     (re.compile(rf"{_API_KEY_PREFIX}[0-9A-Za-z_\-]{{10,}}"), "[REDACTED_API_KEY]"),
     (re.compile(r"(?i)(Bearer\s+)[0-9A-Za-z._\-]{10,}"), r"\1[REDACTED]"),

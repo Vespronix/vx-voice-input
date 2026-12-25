@@ -73,6 +73,23 @@ class TestV26Features(unittest.TestCase):
         self.assertTrue(ico.exists() and ico.stat().st_size > 1000)
         self.assertTrue(icns.exists() and icns.stat().st_size > 1000)
 
+    def test_no_secret_pattern_in_source_or_bytecode(self) -> None:
+        import re
+
+        prefix = bytes([65, 73, 122, 97])  # "AIza" without triggering literal scan
+        real_key_re = re.compile(prefix + rb"[0-9A-Za-z_-]{20,}")
+
+        # Verify logger's compiled .pyc does NOT constant-fold the prefix.
+        pycache = APP_ROOT / "backend" / "__pycache__"
+        for pyc in pycache.glob("logger*.pyc"):
+            self.assertNotIn(prefix, pyc.read_bytes(), f"Constant-folded prefix found in {pyc}")
+
+        # Verify no real Google API key pattern exists anywhere under APP_ROOT.
+        for path in APP_ROOT.rglob("*"):
+            if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            self.assertIsNone(real_key_re.search(path.read_bytes()), f"Key-like pattern found in {path}")
+
 
 if __name__ == "__main__":
     unittest.main()

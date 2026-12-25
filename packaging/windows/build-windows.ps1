@@ -7,8 +7,11 @@ $ControlFile = Join-Path $RepoRoot "src\DEBIAN\control"
 $VersionLine = Select-String -Path $ControlFile -Pattern "^Version:\s*(.+)$" | Select-Object -First 1
 $Version = if ($VersionLine) { $VersionLine.Matches[0].Groups[1].Value.Trim() } else { "2.4.0" }
 
-# Secret leak guard before packaging
-$Leak = Select-String -Path (Get-ChildItem -Path "src\opt\vx-voice-input" -Recurse -File) -Pattern "AIza" -ErrorAction SilentlyContinue
+# Secret leak guard before packaging (exclude __pycache__/.pyc and match real Google API key pattern)
+$FilesToScan = Get-ChildItem -Path "src\opt\vx-voice-input" -Recurse -File | Where-Object {
+    $_.FullName -notmatch "__pycache__" -and $_.Extension -ne ".pyc"
+}
+$Leak = Select-String -Path $FilesToScan -Pattern "AIza[0-9A-Za-z_-]{20,}" -ErrorAction SilentlyContinue
 if ($Leak) {
     throw "FAIL: Hardcoded API key pattern detected!"
 }

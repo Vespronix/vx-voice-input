@@ -9,7 +9,7 @@ DMG_OUT="dist/VX-Voice-Input-${VERSION}-macOS-AppleSilicon.dmg"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
-if grep -rn "AIza" src/opt/vx-voice-input; then
+if grep -rnE --exclude-dir=__pycache__ --exclude="*.pyc" "AIza[0-9A-Za-z_-]{20,}" src/opt/vx-voice-input; then
     echo "FAIL: Hardcoded API key pattern detected!" >&2
     exit 1
 fi
