@@ -1371,11 +1371,7 @@ async function startApiDictation() {
     });
 
     apiEventSource.addEventListener('turn_complete', () => {
-        if (rawApiBuffer && currentBlockId) {
-            const snapshot = rawApiBuffer;
-            const blockId = currentBlockId;
-            runPolishOnActiveBlock(blockId, snapshot);
-        }
+        // Keep raw spoken words live while mic stays ON; Polish (+ Translate if enabled) runs once on Stop.
     });
 
     apiEventSource.addEventListener('error', (ev) => {
@@ -1760,7 +1756,7 @@ async function loadHotkeyStatus() {
                 ? `Active on Windows (${st.binding || '<Control><Alt>v'}) — toggles Floating Mic anywhere.`
                 : 'Click Apply Shortcut to register a Windows global hotkey.';
         } else if (plat === 'macos') {
-            el.textContent = 'Configure global shortcuts in macOS System Settings -> Keyboard.';
+            el.textContent = 'Use the Floating Mic HUD or Menu Bar icon to toggle dictation on macOS.';
         } else if (!st.supported) {
             el.textContent = 'GNOME gsettings unavailable on this desktop.';
         } else if (st.installed) {
@@ -1922,11 +1918,17 @@ function applyPlatformUi() {
     const hkBtn = document.getElementById('installHotkeyBtn');
     const hkInput = document.getElementById('hotkeyInput');
     if (plat === 'macos') {
-        if (hkBtn) hkBtn.disabled = true;
-        if (hkInput) hkInput.disabled = true;
+        if (hkBtn) hkBtn.style.display = 'none';
+        if (hkInput) hkInput.style.display = 'none';
     } else {
-        if (hkBtn) hkBtn.disabled = false;
-        if (hkInput) hkInput.disabled = false;
+        if (hkBtn) {
+            hkBtn.style.display = '';
+            hkBtn.disabled = false;
+        }
+        if (hkInput) {
+            hkInput.style.display = '';
+            hkInput.disabled = false;
+        }
     }
 }
 

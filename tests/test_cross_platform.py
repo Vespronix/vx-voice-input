@@ -73,6 +73,34 @@ class TestCrossPlatform(unittest.TestCase):
         self.assertIn(b"WAVE", wav[:16])
         self.assertIn(config_store.get_platform_id(), ("linux", "windows", "macos"))
 
+    def test_live_cursor_typer_realtime_diff_and_final_replace(self) -> None:
+        buf: list[str] = []
+
+        def fake_type(s: str) -> bool:
+            buf.extend(s)
+            return True
+
+        def fake_bs(n: int) -> bool:
+            for _ in range(n):
+                if buf:
+                    buf.pop()
+            return True
+
+        typer = text_inject.LiveCursorTyper(_type_fn=fake_type, _backspace_fn=fake_bs)
+        self.assertTrue(typer.update_live("hello"))
+        self.assertEqual("".join(buf), "hello")
+        self.assertTrue(typer.update_live("hello world"))
+        self.assertEqual("".join(buf), "hello world")
+        self.assertTrue(typer.update_live("hello there"))
+        self.assertEqual("".join(buf), "hello there")
+        self.assertTrue(typer.commit_final("Hello there."))
+        self.assertEqual("".join(buf), "Hello there.")
+        self.assertEqual(typer.typed_text, "")
+
+        self.assertTrue(typer.update_live("cancel me"))
+        typer.cancel()
+        self.assertEqual("".join(buf), "Hello there.")
+
 
 if __name__ == "__main__":
     unittest.main()

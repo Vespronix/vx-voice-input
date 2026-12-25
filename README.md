@@ -43,7 +43,7 @@ sudo apt install ./vx-voice-input_<version>_all.deb
 Download `VX-Voice-Input-<version>-Windows-x64-Setup.exe` from the [latest GitHub Release](https://github.com/Vespronix/vx-voice-input/releases/latest) and run the installer.
 
 ### macOS (`.dmg`)
-Download `VX-Voice-Input-<version>-macOS-AppleSilicon.dmg` from the [latest GitHub Release](https://github.com/Vespronix/vx-voice-input/releases/latest), open it, and drag **VX Voice Input** into **Applications**. Grant Microphone & Accessibility permissions when prompted.
+Download `VX-Voice-Input-<version>-macOS-AppleSilicon.dmg` from the [latest GitHub Release](https://github.com/Vespronix/vx-voice-input/releases/latest), open it, and drag **VX Voice Input** into **Applications**. Grant Microphone & Accessibility permissions when prompted. *First launch (unsigned open-source build): Right-click **VX Voice Input** in Applications and choose **Open** once to allow Gatekeeper.*
 
 ---
 

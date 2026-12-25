@@ -2,6 +2,14 @@
 
 All notable changes to **VX Voice Input** are documented in this file.
 
+## [2.5.0] - 2026-12-25
+### Added
+- **Real-Time Word-by-Word Floating Mic Typing (Windows & macOS):** Added `LiveCursorTyper` (common-prefix diff with backspace + Unicode insertion) using `Win32 SendInput` on Windows and `CoreGraphics CGEventKeyboardSetUnicodeString` on macOS. Raw spoken text now appears live at the cursor while speaking and is cleanly replaced in-place with Smart Polish (+ Translation if enabled) on Stop.
+- **macOS Native HUD & Permissions Polish:** Configured `Tool` + `WA_MacAlwaysShowToolWindow` (`NSPanel`) for the Floating Mic on macOS, added `NSAppleEventsUsageDescription` to `Info.plist`, switched `/api/open` on macOS to native `open`, hid disabled shortcut inputs per Apple HIG, and added Gatekeeper first-launch note in `README.md`.
+
+### Changed
+- **Stop-Only Polish & Translate (Studio & Floating Mics):** Removed mid-speech `turn_complete` auto-polish/translation in Studio API Mode so spoken words always remain live and visible in the spoken language while speaking; Smart Polish (and Translation when enabled) executes cleanly once when the user clicks Stop.
+
 ## [2.4.0] - 2026-12-25
 ### Fixed
 - **Zero-Loss Long-Paragraph Dictation (Linux, Windows, macOS):** Added `TranscriptAccumulator` to preserve earlier clauses across breath/pause interim resets, flush on `turn_complete` and stop, extend stop-drain timeout to `1.8s`, cap IBus `preedit` window at `220` chars without losing full memory buffer, and raise Smart Polish `maxOutputTokens` to `4096`.

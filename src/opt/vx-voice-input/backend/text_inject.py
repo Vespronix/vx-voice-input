@@ -191,6 +191,160 @@ def _win32_copy_to_clipboard(text: str) -> bool:
         return False
 
 
+def _win32_send_backspaces(count: int) -> bool:
+    """Send VK_BACK key presses in safe batches via 40-byte Win32 SendInput."""
+    if sys.platform != "win32" or count <= 0:
+        return True
+    try:
+        INPUT, KEYBDINPUT, _INPUT_UNION = build_win32_input_types()
+        INPUT_KEYBOARD = 1
+        KEYEVENTF_KEYUP = 0x0002
+        VK_BACK = 0x08
+        events = []
+        for _ in range(count):
+            events.append(INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(VK_BACK, 0, 0, 0, 0))))
+            events.append(
+                INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(VK_BACK, 0, KEYEVENTF_KEYUP, 0, 0)))
+            )
+        user32 = ctypes.windll.user32
+        struct_size = ctypes.sizeof(INPUT)
+        batch_size = 64
+        for start in range(0, len(events), batch_size):
+            batch = events[start : start + batch_size]
+            arr = (INPUT * len(batch))(*batch)
+            if user32.SendInput(len(batch), arr, struct_size) != len(batch):
+                return False
+            if start + batch_size < len(events):
+                time.sleep(0.008)
+        return True
+    except Exception:
+        return False
+
+
+def _load_macos_cg():
+    cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    cg.CGEventCreateKeyboardEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_bool]
+    cg.CGEventCreateKeyboardEvent.restype = ctypes.c_void_p
+    cg.CGEventKeyboardSetUnicodeString.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_uint16)]
+    cg.CGEventKeyboardSetUnicodeString.restype = None
+    cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    cg.CGEventPost.restype = None
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+    cf.CFRelease.restype = None
+    return cg, cf
+
+
+def _try_macos_cgevent_type(text: str) -> bool:
+    """Direct zero-clipboard Unicode typing on macOS via CoreGraphics CGEvent."""
+    if sys.platform != "darwin" or not text:
+        return False
+    try:
+        cg, cf = _load_macos_cg()
+        utf16_bytes = text.encode("utf-16-le")
+        units = [int.from_bytes(utf16_bytes[i : i + 2], "little") for i in range(0, len(utf16_bytes), 2)]
+        kCGHIDEventTap = 0
+        chunk_size = 16
+        for start in range(0, len(units), chunk_size):
+            chunk = units[start : start + chunk_size]
+            buf = (ctypes.c_uint16 * len(chunk))(*chunk)
+            for key_down in (True, False):
+                ev = cg.CGEventCreateKeyboardEvent(None, 0, key_down)
+                if not ev:
+                    return False
+                cg.CGEventKeyboardSetUnicodeString(ev, len(chunk), buf)
+                cg.CGEventPost(kCGHIDEventTap, ev)
+                cf.CFRelease(ev)
+        return True
+    except Exception:
+        return False
+
+
+def _macos_send_backspaces(count: int) -> bool:
+    """Send macOS Delete/Backspace (keycode 51) via CoreGraphics CGEvent."""
+    if sys.platform != "darwin" or count <= 0:
+        return True
+    try:
+        cg, cf = _load_macos_cg()
+        kVK_Delete = 51
+        kCGHIDEventTap = 0
+        for _ in range(count):
+            for key_down in (True, False):
+                ev = cg.CGEventCreateKeyboardEvent(None, kVK_Delete, key_down)
+                if not ev:
+                    return False
+                cg.CGEventPost(kCGHIDEventTap, ev)
+                cf.CFRelease(ev)
+        return True
+    except Exception:
+        return False
+
+
+class LiveCursorTyper:
+    """Real-time common-prefix diff typer for Windows (SendInput) and macOS (CGEvent)."""
+
+    def __init__(
+        self,
+        _type_fn: Callable[[str], bool] | None = None,
+        _backspace_fn: Callable[[int], bool] | None = None,
+    ) -> None:
+        if _type_fn is not None:
+            self._type_fn = _type_fn
+        elif sys.platform == "win32":
+            self._type_fn = _try_windows_sendinput
+        elif sys.platform == "darwin":
+            self._type_fn = _try_macos_cgevent_type
+        else:
+            self._type_fn = lambda _t: False
+
+        if _backspace_fn is not None:
+            self._backspace_fn = _backspace_fn
+        elif sys.platform == "win32":
+            self._backspace_fn = _win32_send_backspaces
+        elif sys.platform == "darwin":
+            self._backspace_fn = _macos_send_backspaces
+        else:
+            self._backspace_fn = lambda _n: False
+
+        self.typed_text: str = ""
+        self.active: bool = False
+
+    def update_live(self, new_text: str) -> bool:
+        target = new_text or ""
+        old = self.typed_text
+        lcp = 0
+        max_len = min(len(old), len(target))
+        while lcp < max_len and old[lcp] == target[lcp]:
+            lcp += 1
+        del_count = len(old) - lcp
+        add_str = target[lcp:]
+        if del_count == 0 and not add_str:
+            return True
+        if del_count > 0:
+            if not self._backspace_fn(del_count):
+                return False
+        if add_str:
+            if not self._type_fn(add_str):
+                return False
+        self.typed_text = target
+        self.active = True
+        return True
+
+    def commit_final(self, final_text: str) -> bool:
+        ok = self.update_live(final_text or "")
+        if ok:
+            self.typed_text = ""
+        return ok
+
+    def cancel(self) -> None:
+        if self.typed_text:
+            try:
+                self._backspace_fn(len(self.typed_text))
+            except Exception:
+                pass
+            self.typed_text = ""
+
+
 def _win32_send_ctrl_v() -> bool:
     if sys.platform != "win32":
         return False

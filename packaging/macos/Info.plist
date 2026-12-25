@@ -9,9 +9,9 @@
     <key>CFBundleIdentifier</key>
     <string>com.vespronix.vx-voice-input</string>
     <key>CFBundleVersion</key>
-    <string>2.4.0</string>
+    <string>2.5.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.4.0</string>
+    <string>2.5.0</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>
@@ -20,5 +20,7 @@
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>VX Voice Input needs microphone access to transcribe your speech into text in real time.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>VX Voice Input uses System Events as a fallback to paste dictated text into your active application.</string>
 </dict>
 </plist>

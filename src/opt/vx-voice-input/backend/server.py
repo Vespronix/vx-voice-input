@@ -267,6 +267,12 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                         )
+                    elif sys.platform == "darwin":
+                        subprocess.Popen(
+                            ["open", url],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
                     else:
                         webbrowser.open(url)
                     self._send_json({"ok": True})

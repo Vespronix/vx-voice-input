@@ -304,9 +304,10 @@ class QtDesktopController(_BrowserLifecycleMixin):
             """Fixed-size (256x48), sticky, non-focus-stealing HUD following HIG standards."""
 
             def __init__(self) -> None:
+                base_type = Qt.WindowType.Tool if sys.platform == "darwin" else Qt.WindowType.Window
                 super().__init__(
                     None,
-                    Qt.WindowType.Window
+                    base_type
                     | Qt.WindowType.FramelessWindowHint
                     | Qt.WindowType.WindowStaysOnTopHint
                     | Qt.WindowType.WindowDoesNotAcceptFocus,
@@ -316,6 +317,8 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 self._theme = config_store.load_config().get("theme", "dark")
                 self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
                 self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+                if sys.platform == "darwin":
+                    self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
                 self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                 self.setFixedSize(296, 48)
                 self.setWindowTitle("VX Floating Mic")
@@ -748,6 +751,11 @@ class QtDesktopController(_BrowserLifecycleMixin):
 
         def _listen_loop() -> None:
             acc = TranscriptAccumulator()
+            live_typer = (
+                text_inject.LiveCursorTyper()
+                if (sys.platform in ("win32", "darwin") and injection_mode != "clipboard")
+                else None
+            )
             try:
                 while True:
                     try:
@@ -765,6 +773,8 @@ class QtDesktopController(_BrowserLifecycleMixin):
                             acc.on_interim(txt)
                             if sys.platform.startswith("linux"):
                                 text_inject.send_ibus_preedit(acc.preedit_window(220))
+                            elif live_typer is not None:
+                                live_typer.update_live(acc.full_text())
                             self._bridge.pill_status.emit(txt)
                     elif etype == "final":
                         chunk = str(event.get("text") or "").strip()
@@ -772,11 +782,15 @@ class QtDesktopController(_BrowserLifecycleMixin):
                             acc.on_final(chunk)
                             if sys.platform.startswith("linux"):
                                 text_inject.send_ibus_preedit(acc.preedit_window(220))
+                            elif live_typer is not None:
+                                live_typer.update_live(acc.full_text())
                             self._bridge.pill_status.emit(chunk)
                     elif etype == "turn_complete":
                         acc.on_turn_complete()
                         if sys.platform.startswith("linux"):
                             text_inject.send_ibus_preedit(acc.preedit_window(220))
+                        elif live_typer is not None:
+                            live_typer.update_live(acc.full_text())
                     elif etype == "error":
                         self._bridge.pill_state.emit("error")
                         self._bridge.pill_status.emit(str(event.get("message") or "Error"))
@@ -789,6 +803,8 @@ class QtDesktopController(_BrowserLifecycleMixin):
             if self._cancel_requested:
                 if sys.platform.startswith("linux"):
                     text_inject.send_ibus_preedit("")
+                elif live_typer is not None and live_typer.typed_text:
+                    live_typer.cancel()
                 if cfg.get("audio_chime", True):
                     chime.play_chime("stop")
                 ibus_setup.restore_engine(prev_engine)
@@ -801,6 +817,8 @@ class QtDesktopController(_BrowserLifecycleMixin):
             if not raw_text:
                 if sys.platform.startswith("linux"):
                     text_inject.send_ibus_preedit("")
+                elif live_typer is not None and live_typer.typed_text:
+                    live_typer.cancel()
                 if cfg.get("audio_chime", True):
                     chime.play_chime("stop")
                 ibus_setup.restore_engine(prev_engine)
@@ -831,12 +849,24 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 self._bridge.clipboard_set.emit(val)
                 return True
 
-            ok, status_msg = text_inject.inject_text(
-                final_text,
-                qt_clipboard=None,
-                injection_mode=injection_mode,
-                clipboard_setter=_gui_clipboard_set,
-            )
+            if live_typer is not None and live_typer.active:
+                ok = live_typer.commit_final(final_text)
+                if ok:
+                    status_msg = "Typed (Win32)" if sys.platform == "win32" else "Typed (macOS)"
+                else:
+                    ok, status_msg = text_inject.inject_text(
+                        final_text,
+                        qt_clipboard=None,
+                        injection_mode=injection_mode,
+                        clipboard_setter=_gui_clipboard_set,
+                    )
+            else:
+                ok, status_msg = text_inject.inject_text(
+                    final_text,
+                    qt_clipboard=None,
+                    injection_mode=injection_mode,
+                    clipboard_setter=_gui_clipboard_set,
+                )
             if ok and cfg.get("save_floating_history", True):
                 _save_floating_dictation(final_text)
             if cfg.get("audio_chime", True):
