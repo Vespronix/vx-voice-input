@@ -36,7 +36,7 @@ All official builds are automatically produced for Linux, Windows, and macOS via
 
 ### Ubuntu / Debian (`.deb`)
 ```bash
-sudo apt install ./vx-voice-input_2.3.0_all.deb
+sudo apt install ./vx-voice-input_2.4.0_all.deb
 ```
 
 ### Windows (`.exe`)
