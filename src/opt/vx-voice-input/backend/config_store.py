@@ -282,6 +282,16 @@ def reset_config(clear_api_key: bool = False) -> dict[str, Any]:
         return fresh
 
 
+def get_platform_id() -> str:
+    import sys
+
+    if sys.platform == "win32":
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux"
+
+
 def get_public_config(config: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return a JSON-safe config dict with api_key redacted."""
     cfg = config if config is not None else load_config()
@@ -290,4 +300,5 @@ def get_public_config(config: dict[str, Any] | None = None) -> dict[str, Any]:
     public["has_api_key"] = bool(api_key)
     public["api_key_hint"] = f"...{api_key[-4:]}" if len(api_key) >= 4 else ""
     public["secret_backend"] = secrets_store.get_storage_backend()
+    public["platform"] = get_platform_id()
     return public

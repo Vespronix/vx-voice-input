@@ -26,6 +26,77 @@ CHUNK_BYTES = 3200  # 100ms of 16kHz 16-bit mono PCM
 RECONNECT_AFTER_SECS = 570  # 9m 30s (safely before 10-minute session cap)
 
 
+class TranscriptAccumulator:
+    """Zero-loss accumulator for long multi-sentence voice dictation streams.
+
+    Prevents earlier clauses from being overwritten when Gemini starts a new
+    interim utterance after a breath/pause without emitting a prior final event.
+    """
+
+    def __init__(self) -> None:
+        self.segments: list[str] = []
+        self.current_interim: str = ""
+
+    def _append_segment(self, text: str) -> None:
+        clean = (text or "").strip()
+        if not clean:
+            return
+        if not self.segments or self.segments[-1] != clean:
+            self.segments.append(clean)
+
+    def full_text(self) -> str:
+        parts = list(self.segments)
+        if self.current_interim.strip():
+            if not parts or parts[-1] != self.current_interim.strip():
+                parts.append(self.current_interim.strip())
+        return " ".join(parts).strip()
+
+    def on_interim(self, text: str) -> str:
+        clean = (text or "").strip()
+        if not clean:
+            return self.full_text()
+        prev = self.current_interim.strip()
+        if prev:
+            prev_words = prev.split()
+            new_words = clean.split()
+            prefix_match = (
+                clean.startswith(prev[: min(len(prev), 12)])
+                or prev.startswith(clean[: min(len(clean), 12)])
+                or (len(prev_words) >= 2 and len(new_words) >= 2 and prev_words[:2] == new_words[:2])
+                or (len(prev_words) == 1 and len(new_words) >= 1 and prev_words[0] == new_words[0])
+            )
+            if not prefix_match:
+                # Gemini began a brand-new clause after a pause — flush previous interim safely.
+                self._append_segment(prev)
+        self.current_interim = clean
+        return self.full_text()
+
+    def on_final(self, text: str) -> str:
+        clean = (text or "").strip()
+        if clean:
+            self._append_segment(clean)
+            self.current_interim = ""
+        return self.full_text()
+
+    def on_turn_complete(self) -> str:
+        if self.current_interim.strip():
+            self._append_segment(self.current_interim)
+            self.current_interim = ""
+        return self.full_text()
+
+    def finalize(self) -> str:
+        if self.current_interim.strip():
+            self._append_segment(self.current_interim)
+            self.current_interim = ""
+        return " ".join(self.segments).strip()
+
+    def preedit_window(self, max_chars: int = 220) -> str:
+        full = self.full_text()
+        if len(full) <= max_chars:
+            return full
+        return "…" + full[-(max_chars - 1) :]
+
+
 def build_setup_payload(
     model: str,
     input_language: str = "ur-PK",
@@ -426,7 +497,7 @@ class LiveTranscribeManager:
                             ws.send_text(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
                         except Exception:
                             pass
-                        drain_until = time.time() + 0.6
+                        drain_until = time.time() + 1.8
                         while time.time() < drain_until:
                             raw = ws.recv(timeout=0.15)
                             if raw is None:
@@ -435,8 +506,14 @@ class LiveTranscribeManager:
                                 data = json.loads(raw)
                             except json.JSONDecodeError:
                                 continue
-                            for evt in parse_server_content(data):
+                            evts = parse_server_content(data)
+                            saw_done = False
+                            for evt in evts:
                                 self._emit(evt)
+                                if evt.get("type") == "turn_complete":
+                                    saw_done = True
+                            if saw_done:
+                                break
                         break
 
                     if session_reconnect.is_set() and not self._stop_event.is_set():

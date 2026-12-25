@@ -19,7 +19,21 @@ from backend.window import DesktopController  # noqa: E402
 
 
 def _acquire_single_instance_lock():
-    """Hold a non-blocking OS lock file to prevent duplicate background instances."""
+    """Hold a non-blocking OS lock/mutex to prevent duplicate background instances."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            mutex = kernel32.CreateMutexW(None, False, "Local\\VXVoiceInputSingleInstance")
+            if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+                if mutex:
+                    kernel32.CloseHandle(mutex)
+                return None
+            return mutex
+        except Exception:
+            return True
+
     lock_path = get_state_dir() / "vx-voice-input.lock"
     lock_file = open(lock_path, "a+", encoding="utf-8")
     if os.name == "posix":

@@ -2,6 +2,19 @@
 
 All notable changes to **VX Voice Input** are documented in this file.
 
+## [2.4.0] - 2026-12-25
+### Fixed
+- **Zero-Loss Long-Paragraph Dictation (Linux, Windows, macOS):** Added `TranscriptAccumulator` to preserve earlier clauses across breath/pause interim resets, flush on `turn_complete` and stop, extend stop-drain timeout to `1.8s`, cap IBus `preedit` window at `220` chars without losing full memory buffer, and raise Smart Polish `maxOutputTokens` to `4096`.
+- **Windows Floating Mic Direct Typing & Copy:** Fixed Win32 `INPUT` union alignment (`40` bytes on 64-bit instead of broken `32` bytes), added batched `SendInput(KEYEVENTF_UNICODE)`, added thread-safe native Win32 `CF_UNICODETEXT` clipboard writer (eliminating Qt worker-thread clipboard drops), and applied `WS_EX_NOACTIVATE` on the floating pill HWND.
+- **Windows Browser Detection:** Added `chrome.exe` / `msedge.exe` detection via `Program Files`, `LOCALAPPDATA`, and Registry `App Paths` (plus macOS `/Applications/*.app` detection).
+- **Windows Global Shortcut:** Implemented native `Win32 RegisterHotKey` listener so custom shortcuts work system-wide on Windows without restart.
+- **Cross-OS Audio Chimes & Single-Instance Lock:** Added Windows `winsound.PlaySound`, macOS `afplay`, Windows `CreateMutexW`, and native `os.startfile` / `open` data folder opening.
+
+### Changed
+- **OS-Aware Clean UI:** Completely hid Linux `IBus` settings and options on Windows and macOS; dynamically matched injection mode labels and keyring hints (`Windows DPAPI` / `macOS Keychain` / `Linux libsecret`).
+- **Traditional Windows Setup Installer:** Added Inno Setup 6 script (`packaging/windows/installer.iss`) producing `VX-Voice-Input-2.4.0-Windows-x64-Setup.exe`.
+- **Clear macOS Artifact Name:** Renamed output disk image to `VX-Voice-Input-2.4.0-macOS-AppleSilicon.dmg`.
+
 ## [2.3.0] - 2026-12-24
 ### Added
 - **Custom Global Shortcut Recorder** in `Settings → Dictation` to capture and apply any custom key combination (default `<Control><Alt>v`).

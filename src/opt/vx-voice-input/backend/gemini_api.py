@@ -180,7 +180,7 @@ def polish_and_translate(
     payload = {
         "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": [{"text": clean_text}]}],
-        "generationConfig": {"temperature": 0.1},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4096},
     }
 
     headers = {"x-goog-api-key": clean_key}
@@ -193,7 +193,7 @@ def polish_and_translate(
     for idx, model in enumerate(chain):
         url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
         try:
-            status, data = requester(url, payload, headers, 20.0)
+            status, data = requester(url, payload, headers, 35.0)
             if 200 <= status < 300:
                 output = _extract_candidate_text(data) or clean_text
                 return {

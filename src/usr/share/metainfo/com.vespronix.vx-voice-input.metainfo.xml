@@ -24,6 +24,11 @@
     <category>AudioVideo</category>
   </categories>
   <releases>
+    <release version="2.4.0" date="2026-12-25">
+      <description>
+        <p>Zero-loss long-paragraph dictation accumulator, fixed 40-byte Win32 SendInput Unicode typing, Win32 clipboard thread-safety, WS_EX_NOACTIVATE floating pill, native Windows RegisterHotKey global shortcut, full Windows/macOS browser detection, OS-specific clean UI (hiding IBus on Windows/macOS), native Inno Setup Windows installer, and cross-OS chimes/single-instance locks.</p>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-24">
       <description>
         <p>Auto-start and automatic update checking enabled by default (also after Reset Defaults), custom global shortcut recorder, native Windows (Win32 SendInput + DPAPI + Run registry) and macOS (Keychain + LaunchAgent + Accessibility) support, and 3-OS GitHub Actions release pipeline (.deb, .exe, .dmg).</p>

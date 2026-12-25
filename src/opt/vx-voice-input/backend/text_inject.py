@@ -1,6 +1,7 @@
-"""Official-first text input: Linux IBus direct commit + safe Clipboard-Restore fallback."""
+"""Cross-platform direct text injection (Linux IBus, Win32 40-byte SendInput, macOS + Clipboard)."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import shutil
@@ -13,16 +14,69 @@ from typing import Callable
 from .paths import get_state_dir
 
 
+def build_win32_input_types():
+    """Return properly aligned Win32 INPUT ctypes structs (40 bytes on x64, 28 on x86)."""
+    is_64 = ctypes.sizeof(ctypes.c_void_p) == 8
+    ulong_ptr = ctypes.c_uint64 if is_64 else ctypes.c_uint32
+    dword = ctypes.c_uint32
+    word = ctypes.c_uint16
+    long_t = ctypes.c_int32
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", long_t),
+            ("dy", long_t),
+            ("mouseData", dword),
+            ("dwFlags", dword),
+            ("time", dword),
+            ("dwExtraInfo", ulong_ptr),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", word),
+            ("wScan", word),
+            ("dwFlags", dword),
+            ("time", dword),
+            ("dwExtraInfo", ulong_ptr),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [
+            ("uMsg", dword),
+            ("wParamL", word),
+            ("wParamH", word),
+        ]
+
+    class _INPUT_UNION(ctypes.Union):
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [
+            ("type", dword),
+            ("union", _INPUT_UNION),
+        ]
+
+    return INPUT, KEYBDINPUT, _INPUT_UNION
+
+
 def _ibus_socket_path():
     return get_state_dir() / "ibus.sock"
 
 
 def is_ibus_available() -> bool:
-    sock_path = _ibus_socket_path()
-    return sock_path.exists()
+    if not sys.platform.startswith("linux"):
+        return False
+    return _ibus_socket_path().exists()
 
 
 def _send_ibus(action: str, text: str) -> bool:
+    if not sys.platform.startswith("linux"):
+        return False
     sock_path = _ibus_socket_path()
     if not sock_path.exists():
         return False
@@ -41,7 +95,7 @@ def _send_ibus(action: str, text: str) -> bool:
 
 
 def send_ibus_preedit(text: str) -> bool:
-    """Send live provisional pre-edit text directly to the active cursor via IBus."""
+    """Send live provisional pre-edit text directly to the active cursor via Linux IBus."""
     return _send_ibus("preedit", text)
 
 
@@ -57,31 +111,13 @@ def _try_windows_sendinput(text: str) -> bool:
     if sys.platform != "win32" or not text:
         return False
     try:
-        import ctypes
-        from ctypes import wintypes
-
+        INPUT, KEYBDINPUT, _INPUT_UNION = build_win32_input_types()
         INPUT_KEYBOARD = 1
         KEYEVENTF_KEYUP = 0x0002
         KEYEVENTF_UNICODE = 0x0004
-        ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
-
-        class KEYBDINPUT(ctypes.Structure):
-            _fields_ = [
-                ("wVk", wintypes.WORD),
-                ("wScan", wintypes.WORD),
-                ("dwFlags", wintypes.DWORD),
-                ("time", wintypes.DWORD),
-                ("dwExtraInfo", ULONG_PTR),
-            ]
-
-        class _INPUT_UNION(ctypes.Union):
-            _fields_ = [("ki", KEYBDINPUT)]
-
-        class INPUT(ctypes.Structure):
-            _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
 
         utf16 = text.encode("utf-16-le")
-        events: list[INPUT] = []
+        events = []
         for idx in range(0, len(utf16), 2):
             unit = int.from_bytes(utf16[idx : idx + 2], "little")
             down = INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(0, unit, KEYEVENTF_UNICODE, 0, 0)))
@@ -91,9 +127,87 @@ def _try_windows_sendinput(text: str) -> bool:
             )
             events.extend((down, up))
 
+        # Send in safe batches of 64 events so very long paragraphs never hit queue limits.
+        user32 = ctypes.windll.user32
+        struct_size = ctypes.sizeof(INPUT)
+        total_sent = 0
+        batch_size = 64
+        for start in range(0, len(events), batch_size):
+            batch = events[start : start + batch_size]
+            arr = (INPUT * len(batch))(*batch)
+            sent = user32.SendInput(len(batch), arr, struct_size)
+            total_sent += sent
+            if sent != len(batch):
+                return total_sent > 0
+            if start + batch_size < len(events):
+                time.sleep(0.01)
+        return total_sent == len(events)
+    except Exception:
+        return False
+
+
+def _win32_copy_to_clipboard(text: str) -> bool:
+    """Thread-safe native Win32 CF_UNICODETEXT clipboard writer (works from worker threads)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        CF_UNICODETEXT = 13
+        GMEM_MOVEABLE = 0x0002
+
+        kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
+
+        encoded = (text + "\0").encode("utf-16-le")
+        for _ in range(5):
+            if user32.OpenClipboard(None):
+                break
+            time.sleep(0.02)
+        else:
+            return False
+
+        try:
+            user32.EmptyClipboard()
+            h_mem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(encoded))
+            if not h_mem:
+                return False
+            ptr = kernel32.GlobalLock(h_mem)
+            if not ptr:
+                return False
+            try:
+                ctypes.memmove(ptr, encoded, len(encoded))
+            finally:
+                kernel32.GlobalUnlock(h_mem)
+            return bool(user32.SetClipboardData(CF_UNICODETEXT, h_mem))
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return False
+
+
+def _win32_send_ctrl_v() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        INPUT, KEYBDINPUT, _INPUT_UNION = build_win32_input_types()
+        INPUT_KEYBOARD = 1
+        KEYEVENTF_KEYUP = 0x0002
+        VK_CONTROL = 0x11
+        VK_V = 0x56
+        events = [
+            INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(VK_CONTROL, 0, 0, 0, 0))),
+            INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(VK_V, 0, 0, 0, 0))),
+            INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(VK_V, 0, KEYEVENTF_KEYUP, 0, 0))),
+            INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=KEYBDINPUT(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0, 0))),
+        ]
         arr = (INPUT * len(events))(*events)
-        sent = ctypes.windll.user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
-        return sent == len(events)
+        return ctypes.windll.user32.SendInput(len(events), arr, ctypes.sizeof(INPUT)) == len(events)
     except Exception:
         return False
 
@@ -124,10 +238,19 @@ def _read_clipboard(qt_clipboard=None) -> str | None:
             return str(qt_clipboard.text() or "")
         except Exception:
             pass
+    if sys.platform == "darwin":
+        pbpaste = shutil.which("pbpaste")
+        if pbpaste:
+            try:
+                proc = subprocess.run([pbpaste], capture_output=True, text=True, timeout=2, check=False)
+                if proc.returncode == 0:
+                    return proc.stdout
+            except Exception:
+                pass
     wl_paste = shutil.which("wl-paste")
     if wl_paste:
         try:
-            proc = subprocess.run([wl_paste, "--no-newline"], capture_output=True, text=True, timeout=2)
+            proc = subprocess.run([wl_paste, "--no-newline"], capture_output=True, text=True, timeout=2, check=False)
             if proc.returncode == 0:
                 return proc.stdout
         except Exception:
@@ -136,10 +259,23 @@ def _read_clipboard(qt_clipboard=None) -> str | None:
 
 
 def copy_to_clipboard(text: str, qt_clipboard=None) -> bool:
-    """Copy UTF-8 text to Wayland (wl-copy) and/or Qt/X11 clipboards."""
+    """Copy UTF-8 text using OS-native clipboard backends safely across threads."""
     clean = (text or "").strip()
     if not clean:
         return False
+
+    if sys.platform == "win32":
+        if _win32_copy_to_clipboard(clean):
+            return True
+
+    if sys.platform == "darwin":
+        pbcopy = shutil.which("pbcopy")
+        if pbcopy:
+            try:
+                subprocess.run([pbcopy], input=clean.encode("utf-8"), check=True, timeout=3)
+                return True
+            except Exception:
+                pass
 
     copied = False
     session_type = (os.environ.get("XDG_SESSION_TYPE") or "").lower()
@@ -183,17 +319,12 @@ def inject_text(
     text: str,
     qt_clipboard=None,
     injection_mode: str = "auto",
+    clipboard_setter: Callable[[str], bool] | None = None,
     _runner: Callable[..., subprocess.CompletedProcess] | None = None,
     _which: Callable[[str], str | None] | None = None,
     _ibus_commit: Callable[[str], bool] | None = None,
 ) -> tuple[bool, str]:
-    """Commit text directly at the active cursor using official IME first, then safe fallback.
-
-    Priority:
-      1. Official IBus IME commit_text (zero clipboard usage!)
-      2. Save original clipboard -> paste via ydotool (Wayland/X11) or xdotool (X11) -> restore clipboard
-      3. Safe clipboard copy ("Copied — Ctrl+V")
-    """
+    """Commit text directly at the active cursor using OS-native IME/API first, then safe fallback."""
     clean = (text or "").strip()
     if not clean:
         return False, "Nothing to insert"
@@ -204,20 +335,25 @@ def inject_text(
             return True, "Typed (Win32)"
 
     ibus_fn = _ibus_commit or try_ibus_commit
-
     if sys.platform.startswith("linux") and mode in ("auto", "ibus"):
         if ibus_fn(clean):
             return True, "Typed (IBus)"
         if mode == "ibus":
-            # User explicitly requested IBus-only without clipboard touching
             return False, "Enable VX IBus Input"
 
     original_clip = _read_clipboard(qt_clipboard=qt_clipboard)
     copied = copy_to_clipboard(clean, qt_clipboard=qt_clipboard)
+    if not copied and clipboard_setter is not None:
+        copied = bool(clipboard_setter(clean))
     if not copied:
         return False, "Clipboard unavailable"
 
     time.sleep(0.06)
+
+    if sys.platform == "win32":
+        if _win32_send_ctrl_v():
+            return True, "Pasted"
+        return True, "Copied — Ctrl+V"
 
     if sys.platform == "darwin":
         if _try_macos_paste():
@@ -262,7 +398,6 @@ def inject_text(
                 pasted = False
 
     if pasted:
-        # Restore the user's previous clipboard after the target app consumes Ctrl+V.
         if original_clip is not None:
             time.sleep(0.28)
             copy_to_clipboard(original_clip, qt_clipboard=qt_clipboard)

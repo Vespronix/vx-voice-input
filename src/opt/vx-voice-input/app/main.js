@@ -1715,6 +1715,7 @@ async function saveCustomDictionary() {
 }
 
 async function loadIbusStatus() {
+    if ((appConfig.platform || 'linux') !== 'linux') return;
     const el = document.getElementById('ibusStatusText');
     const btn = document.getElementById('enableIbusBtn');
     if (!el) return;
@@ -1751,14 +1752,21 @@ async function enableIbusDirectTyping() {
 async function loadHotkeyStatus() {
     const el = document.getElementById('hotkeyStatusText');
     if (!el) return;
+    const plat = appConfig.platform || 'linux';
     try {
         const st = await apiJson('/api/hotkey/status');
-        if (!st.supported) {
+        if (plat === 'windows') {
+            el.textContent = st.installed
+                ? `Active on Windows (${st.binding || '<Control><Alt>v'}) — toggles Floating Mic anywhere.`
+                : 'Click Apply Shortcut to register a Windows global hotkey.';
+        } else if (plat === 'macos') {
+            el.textContent = 'Configure global shortcuts in macOS System Settings -> Keyboard.';
+        } else if (!st.supported) {
             el.textContent = 'GNOME gsettings unavailable on this desktop.';
         } else if (st.installed) {
             el.textContent = `Active (${st.binding || '<Control><Alt>v'}) — toggles Floating Mic anywhere.`;
         } else {
-            el.textContent = 'Not configured yet. Click Set Shortcut to bind Ctrl+Alt+V.';
+            el.textContent = 'Not configured yet. Press keys and click Apply Shortcut.';
         }
     } catch (_) {
         el.textContent = 'Could not read shortcut status.';
@@ -1871,15 +1879,65 @@ function manualCheckForUpdates() {
     checkForUpdates(true);
 }
 
+function applyPlatformUi() {
+    const plat = appConfig.platform || 'linux';
+    const ibusRow = document.getElementById('ibusSettingsRow');
+    if (ibusRow) {
+        ibusRow.style.display = plat === 'linux' ? '' : 'none';
+    }
+
+    const injSel = document.getElementById('injectionModeSelect');
+    if (injSel) {
+        const currentVal = appConfig.injection_mode || 'auto';
+        if (plat === 'windows') {
+            injSel.innerHTML =
+                '<option value="auto">Auto (Win32 Direct Unicode, then Clipboard)</option>' +
+                '<option value="clipboard">Clipboard Copy Only</option>';
+            injSel.value = currentVal === 'clipboard' ? 'clipboard' : 'auto';
+        } else if (plat === 'macos') {
+            injSel.innerHTML =
+                '<option value="auto">Auto (Accessibility Paste + Clipboard Restore)</option>' +
+                '<option value="clipboard">Clipboard Copy Only</option>';
+            injSel.value = currentVal === 'clipboard' ? 'clipboard' : 'auto';
+        } else {
+            injSel.innerHTML =
+                '<option value="auto">Auto (IBus IME, then Clipboard Restore)</option>' +
+                '<option value="ibus">Official IBus Direct IME Only</option>' +
+                '<option value="clipboard">Clipboard Restore Fallback</option>';
+            injSel.value = ['auto', 'ibus', 'clipboard'].includes(currentVal) ? currentVal : 'auto';
+        }
+    }
+
+    const keyHint = document.getElementById('apiKeySavedHint');
+    if (keyHint && !appConfig.has_api_key) {
+        if (plat === 'windows') {
+            keyHint.textContent = 'Stored locally encrypted via Windows DPAPI.';
+        } else if (plat === 'macos') {
+            keyHint.textContent = 'Stored locally in macOS Keychain with 0600 fallback.';
+        } else {
+            keyHint.textContent = 'Stored locally via OS Keyring (libsecret) with 0600 fallback.';
+        }
+    }
+
+    const hkBtn = document.getElementById('installHotkeyBtn');
+    const hkInput = document.getElementById('hotkeyInput');
+    if (plat === 'macos') {
+        if (hkBtn) hkBtn.disabled = true;
+        if (hkInput) hkInput.disabled = true;
+    } else {
+        if (hkBtn) hkBtn.disabled = false;
+        if (hkInput) hkInput.disabled = false;
+    }
+}
+
 function openSettings() {
+    applyPlatformUi();
     loadAudioDevices();
     loadIbusStatus();
     loadHotkeyStatus();
     bindHotkeyRecorder();
     const hkInput = document.getElementById('hotkeyInput');
     if (hkInput) hkInput.value = appConfig.global_hotkey || '<Control><Alt>v';
-    const injSel = document.getElementById('injectionModeSelect');
-    if (injSel) injSel.value = appConfig.injection_mode || 'auto';
     const chimeBtn = document.getElementById('audioChimeToggle');
     if (chimeBtn) {
         const on = appConfig.audio_chime !== false;
@@ -1947,6 +2005,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error('Failed to load config:', err);
     }
 
+    applyPlatformUi();
     applyTheme(appConfig.theme || 'dark');
     applyUiLanguage(appConfig.ui_language || 'en');
     if (appConfig.sidebar_collapsed) {

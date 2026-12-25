@@ -5,7 +5,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 VERSION="$(awk -F': ' '/^Version:/ {print $2}' src/DEBIAN/control)"
-DMG_OUT="dist/VX-Voice-Input-${VERSION}-macOS.dmg"
+DMG_OUT="dist/VX-Voice-Input-${VERSION}-macOS-AppleSilicon.dmg"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 

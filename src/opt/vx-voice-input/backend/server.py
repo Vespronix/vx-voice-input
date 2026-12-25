@@ -46,6 +46,8 @@ class AppState:
         on_overlay_toggle: Callable[[bool | None], bool] | None = None,
         on_theme_change: Callable[[str], None] | None = None,
         on_clipboard_set: Callable[[str], bool] | None = None,
+        on_hotkey_update: Callable[[str], tuple[bool, str]] | None = None,
+        on_hotkey_status: Callable[[], bool] | None = None,
         runtime_mode: str = "native",
         auth_token: str | None = None,
     ) -> None:
@@ -54,6 +56,8 @@ class AppState:
         self.on_overlay_toggle = on_overlay_toggle
         self.on_theme_change = on_theme_change
         self.on_clipboard_set = on_clipboard_set
+        self.on_hotkey_update = on_hotkey_update
+        self.on_hotkey_status = on_hotkey_status
         self.runtime_mode = runtime_mode
         self.auth_token = auth_token if auth_token is not None else secrets.token_urlsafe(24)
         self.last_heartbeat = time.time()
@@ -171,7 +175,14 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                 return
 
             if path == "/api/hotkey/status":
-                self._send_json(hotkey.is_gnome_shortcut_installed())
+                cfg = config_store.load_config()
+                win_reg = bool(state.on_hotkey_status()) if state.on_hotkey_status else False
+                self._send_json(
+                    hotkey.get_hotkey_status(
+                        current_binding=cfg.get("global_hotkey", hotkey.DEFAULT_BINDING),
+                        win_registered=win_reg,
+                    )
+                )
                 return
 
             if path == "/api/updates/check":
@@ -284,12 +295,12 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
             if path == "/api/data/open-folder":
                 data_dir = str(get_data_dir())
                 try:
-                    if sys.platform.startswith("linux"):
-                        subprocess.Popen(
-                            ["xdg-open", data_dir],
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                        )
+                    if sys.platform == "win32":
+                        os.startfile(data_dir)
+                    elif sys.platform == "darwin":
+                        subprocess.Popen(["open", data_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    elif sys.platform.startswith("linux"):
+                        subprocess.Popen(["xdg-open", data_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     else:
                         webbrowser.open(f"file://{data_dir}")
                     self._send_json({"ok": True, "path": data_dir})
@@ -357,11 +368,16 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
 
             if path == "/api/hotkey/install":
                 binding = str(data.get("binding") or hotkey.DEFAULT_BINDING).strip() or hotkey.DEFAULT_BINDING
-                ok, message = hotkey.install_gnome_shortcut(binding=binding)
+                ok, message = hotkey.apply_hotkey(binding=binding, on_win_update=state.on_hotkey_update)
                 if ok:
                     config_store.save_config({"global_hotkey": binding})
+                win_reg = bool(state.on_hotkey_status()) if state.on_hotkey_status else False
                 self._send_json(
-                    {"ok": ok, "message": message, "status": hotkey.is_gnome_shortcut_installed()},
+                    {
+                        "ok": ok,
+                        "message": message,
+                        "status": hotkey.get_hotkey_status(current_binding=binding, win_registered=win_reg),
+                    },
                     status=200 if ok else 400,
                 )
                 return

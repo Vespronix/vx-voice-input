@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from . import browsers, chime, config_store, db, gemini_api, hotkey, ibus_setup, languages, text_inject
+from .gemini_live import TranscriptAccumulator
 from .server import AppState, DEFAULT_APP_DIR
 
 
@@ -107,7 +108,10 @@ class _BrowserLifecycleMixin:
             self.browser_proc = None
         if proc and proc.poll() is None:
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                if hasattr(os, "killpg"):
+                    os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                else:
+                    proc.terminate()
             except Exception:
                 try:
                     proc.terminate()
@@ -133,6 +137,7 @@ class QtDesktopController(_BrowserLifecycleMixin):
         self._pill_listening = False
         self._previous_ibus_engine: str | None = None
         self._control_server: hotkey.ControlSocketServer | None = None
+        self._win_hotkey: hotkey.WindowsHotkeyListener | None = None
 
     def run(self) -> int:
         from PyQt6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, pyqtSignal
@@ -465,12 +470,22 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 self._show_main_window()
 
         bridge.control_cmd.connect(_handle_control_cmd)
-        ctrl_srv = hotkey.ControlSocketServer(on_command=lambda cmd: bridge.control_cmd.emit(cmd))
-        try:
-            ctrl_srv.start()
-            self._control_server = ctrl_srv
-        except Exception:
-            self._control_server = None
+        if sys.platform == "win32":
+            win_hk = hotkey.WindowsHotkeyListener(
+                on_trigger=lambda: bridge.control_cmd.emit("toggle_mic"),
+                binding=config_store.load_config().get("global_hotkey", hotkey.DEFAULT_BINDING),
+            )
+            win_hk.start()
+            self._win_hotkey = win_hk
+            self.state.on_hotkey_update = win_hk.update_binding
+            self.state.on_hotkey_status = lambda: bool(win_hk.registered)
+        else:
+            ctrl_srv = hotkey.ControlSocketServer(on_command=lambda cmd: bridge.control_cmd.emit(cmd))
+            try:
+                ctrl_srv.start()
+                self._control_server = ctrl_srv
+            except Exception:
+                self._control_server = None
 
         class _AppWindow(QMainWindow):
             def closeEvent(self, event) -> None:  # noqa: N802
@@ -564,6 +579,8 @@ class QtDesktopController(_BrowserLifecycleMixin):
             self.state.live_stt.stop()
             if self._control_server is not None:
                 self._control_server.stop()
+            if self._win_hotkey is not None:
+                self._win_hotkey.stop()
             if self._previous_ibus_engine:
                 ibus_setup.restore_engine(self._previous_ibus_engine)
                 self._previous_ibus_engine = None
@@ -664,6 +681,19 @@ class QtDesktopController(_BrowserLifecycleMixin):
 
         if self.start_minimized or config_store.load_config().get("overlay_enabled", True):
             pill.show()
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+
+                    hwnd = int(pill.winId())
+                    GWL_EXSTYLE = -20
+                    WS_EX_NOACTIVATE = 0x08000000
+                    WS_EX_TOPMOST = 0x00000008
+                    user32 = ctypes.windll.user32
+                    ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+                    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_NOACTIVATE | WS_EX_TOPMOST)
+                except Exception:
+                    pass
             pill.raise_()
 
         return app.exec()
@@ -717,8 +747,7 @@ class QtDesktopController(_BrowserLifecycleMixin):
         sub_q = self.state.live_stt.subscribe()
 
         def _listen_loop() -> None:
-            collected: list[str] = []
-            current_interim = ""
+            acc = TranscriptAccumulator()
             try:
                 while True:
                     try:
@@ -733,18 +762,21 @@ class QtDesktopController(_BrowserLifecycleMixin):
                     elif etype == "interim":
                         txt = str(event.get("text") or "").strip()
                         if txt:
-                            current_interim = txt
-                            live_preview = " ".join([*collected, current_interim]).strip()
-                            text_inject.send_ibus_preedit(live_preview)
+                            acc.on_interim(txt)
+                            if sys.platform.startswith("linux"):
+                                text_inject.send_ibus_preedit(acc.preedit_window(220))
                             self._bridge.pill_status.emit(txt)
                     elif etype == "final":
                         chunk = str(event.get("text") or "").strip()
                         if chunk:
-                            collected.append(chunk)
-                            current_interim = ""
-                            live_preview = " ".join(collected).strip()
-                            text_inject.send_ibus_preedit(live_preview)
+                            acc.on_final(chunk)
+                            if sys.platform.startswith("linux"):
+                                text_inject.send_ibus_preedit(acc.preedit_window(220))
                             self._bridge.pill_status.emit(chunk)
+                    elif etype == "turn_complete":
+                        acc.on_turn_complete()
+                        if sys.platform.startswith("linux"):
+                            text_inject.send_ibus_preedit(acc.preedit_window(220))
                     elif etype == "error":
                         self._bridge.pill_state.emit("error")
                         self._bridge.pill_status.emit(str(event.get("message") or "Error"))
@@ -755,7 +787,8 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 self._pill_listening = False
 
             if self._cancel_requested:
-                text_inject.send_ibus_preedit("")
+                if sys.platform.startswith("linux"):
+                    text_inject.send_ibus_preedit("")
                 if cfg.get("audio_chime", True):
                     chime.play_chime("stop")
                 ibus_setup.restore_engine(prev_engine)
@@ -764,9 +797,10 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 self._bridge.pill_status.emit("Canceled")
                 return
 
-            raw_text = " ".join(collected).strip()
+            raw_text = acc.finalize()
             if not raw_text:
-                text_inject.send_ibus_preedit("")
+                if sys.platform.startswith("linux"):
+                    text_inject.send_ibus_preedit("")
                 if cfg.get("audio_chime", True):
                     chime.play_chime("stop")
                 ibus_setup.restore_engine(prev_engine)
@@ -792,11 +826,16 @@ class QtDesktopController(_BrowserLifecycleMixin):
             except Exception:
                 pass
 
-            # Commit directly at active cursor via IBus (zero Ctrl+V), or safe clipboard fallback.
+            # Thread-safe clipboard setter dispatched onto the Qt GUI thread if fallback is needed.
+            def _gui_clipboard_set(val: str) -> bool:
+                self._bridge.clipboard_set.emit(val)
+                return True
+
             ok, status_msg = text_inject.inject_text(
                 final_text,
-                qt_clipboard=self._app.clipboard(),
+                qt_clipboard=None,
                 injection_mode=injection_mode,
+                clipboard_setter=_gui_clipboard_set,
             )
             if ok and cfg.get("save_floating_history", True):
                 _save_floating_dictation(final_text)

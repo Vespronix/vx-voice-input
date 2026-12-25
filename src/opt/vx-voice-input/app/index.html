@@ -201,7 +201,7 @@
                                 <button type="button" class="icon-inline-btn" onclick="toggleApiKeyVisibility()" id="toggleKeyVisBtn" title="Show or hide API key">Show</button>
                                 <button type="button" class="icon-inline-btn danger-outline-btn" onclick="clearApiKey()" id="clearApiKeyBtn" title="Remove saved API key" style="display: none;">Clear Key</button>
                             </div>
-                            <span class="field-hint" id="apiKeySavedHint">Stored locally via OS Keyring (libsecret) with 0600 fallback.</span>
+                            <span class="field-hint" id="apiKeySavedHint">Stored locally using OS secure keyring.</span>
                         </div>
 
                         <div class="form-grid-2">
@@ -360,7 +360,7 @@
                                 <strong data-i18n="engine_mode">Voice Engine &amp; Mode</strong>
                                 <button type="button" class="cta-btn" onclick="closeSettings(); openSetupView();" data-i18n="change_mode">Open Mode Setup</button>
                             </div>
-                            <div class="settings-row">
+                            <div class="settings-row" id="injectionModeRow">
                                 <strong data-i18n="injection_mode">Floating Mic Text Input</strong>
                                 <select id="injectionModeSelect" onchange="persistConfig({ injection_mode: this.value })" style="max-width: 300px;">
                                     <option value="auto" data-i18n="inj_auto">Auto (IBus IME, then Clipboard Restore)</option>
@@ -375,7 +375,7 @@
                                     <button type="button" class="secondary-btn" onclick="resetFloatingOverlayPosition()" data-i18n="reset_pill_pos">Reset Position</button>
                                 </div>
                             </div>
-                            <div class="settings-row">
+                            <div class="settings-row" id="ibusSettingsRow">
                                 <div>
                                     <strong data-i18n="ibus_direct_typing">Direct Cursor Typing (IBus)</strong>
                                     <div class="settings-substatus" id="ibusStatusText">Checking status...</div>
@@ -430,7 +430,7 @@
                             <div class="about-hero">
                                 <img src="icon.svg" alt="VX Voice Input" class="about-logo">
                                 <div class="about-heading">
-                                    <h3>VX Voice Input <span class="version-badge">v2.3.0</span></h3>
+                                    <h3>VX Voice Input <span class="version-badge">v2.4.0</span></h3>
                                     <p data-i18n="about_tagline">Speak in any language, write in any language.</p>
                                 </div>
                             </div>
