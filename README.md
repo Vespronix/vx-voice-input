@@ -40,10 +40,10 @@ sudo apt install ./vx-voice-input_2.4.0_all.deb
 ```
 
 ### Windows (`.exe`)
-Download `VX-Voice-Input-2.3.0-Windows-x64.exe` from the latest GitHub Release and run it.
+Download `VX-Voice-Input-2.4.0-Windows-x64-Setup.exe` from the latest GitHub Release and run it.
 
 ### macOS (`.dmg`)
-Download `VX-Voice-Input-2.3.0-macOS.dmg` from the latest GitHub Release, open it, and drag **VX Voice Input** into **Applications**. Grant Microphone & Accessibility permissions when prompted.
+Download `VX-Voice-Input-2.4.0-macOS-AppleSilicon.dmg` from the latest GitHub Release, open it, and drag **VX Voice Input** into **Applications**. Grant Microphone & Accessibility permissions when prompted.
 
 ---
 
