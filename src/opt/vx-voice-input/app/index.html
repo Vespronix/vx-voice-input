@@ -181,6 +181,14 @@
                                 </div>
                                 <span class="sub-card-desc">Launches isolated <code>--app</code> window with Edge Web Speech API.</span>
                             </button>
+
+                            <button type="button" class="sub-card" id="subcardSafari" role="radio" aria-checked="false" onclick="selectBrowserSubcard('safari')" style="display: none;">
+                                <div class="sub-card-head">
+                                    <span class="sub-card-name">Safari (Built-in)</span>
+                                    <span class="status-badge" id="safariStatusBadge">Checking...</span>
+                                </div>
+                                <span class="sub-card-desc">Opens macOS built-in Safari using Apple Speech Recognition.</span>
+                            </button>
                         </div>
 
                         <div class="panel-feedback" id="browserFeedback" role="alert"></div>
@@ -430,7 +438,7 @@
                             <div class="about-hero">
                                 <img src="icon.svg" alt="VX Voice Input" class="about-logo">
                                 <div class="about-heading">
-                                    <h3>VX Voice Input <span class="version-badge">v2.5.0</span></h3>
+                                    <h3>VX Voice Input <span class="version-badge">v2.6.0</span></h3>
                                     <p data-i18n="about_tagline">Speak in any language, write in any language.</p>
                                 </div>
                             </div>
@@ -444,6 +452,7 @@
                             <div class="about-actions">
                                 <button type="button" class="secondary-btn" id="checkUpdatesBtn" onclick="manualCheckForUpdates()" data-i18n="check_updates">Check for Updates</button>
                                 <button type="button" class="secondary-btn" onclick="copyDebugInfo()" data-i18n="copy_debug">Copy Debug Info</button>
+                                <button type="button" class="secondary-btn" onclick="export7DayLogs()" data-i18n="export_logs">Export 7-Day Logs</button>
                                 <button type="button" class="cta-btn" onclick="reportBug()" data-i18n="report_bug">Report a Bug</button>
                                 <button type="button" class="secondary-btn" onclick="showInfoModal('MIT License', 'MIT License\n\nCopyright (c) 2026 Vespronix\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files to deal in the Software without restriction.')" data-i18n="view_license">MIT License</button>
                                 <button type="button" class="secondary-btn" onclick="showInfoModal('Privacy Policy', 'VX Voice Input stores your history locally in SQLite and secures your Gemini API key using the OS Keyring (libsecret) with 0600 fallback. Vespronix collects zero telemetry. In API Mode, Google AI Studio Free Tier prompts may be used by Google to improve products (Paid Tier: No).')" data-i18n="view_privacy">Privacy Policy</button>

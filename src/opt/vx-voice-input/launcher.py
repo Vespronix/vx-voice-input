@@ -12,7 +12,7 @@ APP_ROOT = Path(__file__).resolve().parent
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
 
-from backend import autostart, config_store, hotkey  # noqa: E402
+from backend import autostart, config_store, diagnostics, hotkey, logger  # noqa: E402
 from backend.paths import ensure_app_dirs, get_state_dir  # noqa: E402
 from backend.server import AppState, create_server  # noqa: E402
 from backend.window import DesktopController  # noqa: E402
@@ -61,6 +61,7 @@ def main() -> int:
         os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
     ensure_app_dirs()
+    logger.log_event("app", f"startup version={diagnostics.APP_VERSION} platform={sys.platform}")
 
     if config_store.load_config().get("autostart", True) and not autostart.is_autostart_enabled():
         try:

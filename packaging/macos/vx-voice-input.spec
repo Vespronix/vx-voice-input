@@ -58,6 +58,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name="VX Voice Input.app",
+    icon=str(ROOT / "packaging" / "macos" / "vx-voice-input.icns"),
     bundle_identifier="com.vespronix.vx-voice-input",
     info_plist=plist_data,
 )

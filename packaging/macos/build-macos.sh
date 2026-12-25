@@ -21,6 +21,21 @@ if command -v brew >/dev/null 2>&1; then
     export LDFLAGS="-L${PORTAUDIO_PREFIX}/lib ${LDFLAGS:-}"
 fi
 
+if command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+    ICONSET="$STAGE/vx-voice-input.iconset"
+    mkdir -p "$ICONSET"
+    SRC_PNG="src/opt/vx-voice-input/app/icon.png"
+    for SZ in 16 32 64 128 256; do
+        sips -z "$SZ" "$SZ" "$SRC_PNG" --out "$ICONSET/icon_${SZ}x${SZ}.png" >/dev/null
+    done
+    cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png"
+    cp "$ICONSET/icon_64x64.png" "$ICONSET/icon_32x32@2x.png"
+    cp "$ICONSET/icon_256x256.png" "$ICONSET/icon_128x128@2x.png"
+    sips -z 512 512 "$SRC_PNG" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+    sips -z 512 512 "$SRC_PNG" --out "$ICONSET/icon_512x512.png" >/dev/null
+    iconutil -c icns "$ICONSET" -o packaging/macos/vx-voice-input.icns || true
+fi
+
 python3 -m pip install --upgrade pip pyinstaller -r requirements.txt
 python3 -m PyInstaller --noconfirm --clean packaging/macos/vx-voice-input.spec
 

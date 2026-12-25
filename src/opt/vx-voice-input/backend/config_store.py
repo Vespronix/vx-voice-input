@@ -11,7 +11,7 @@ from . import autostart, secrets_store
 from .paths import ensure_app_dirs, get_config_path
 
 VALID_MODES = ("browser", "api")
-VALID_BROWSERS = ("chrome", "edge")
+VALID_BROWSERS = ("chrome", "edge", "safari")
 VALID_TRANSCRIBE_MODELS = (
     "auto",
     "gemini-transcribe-live-1",

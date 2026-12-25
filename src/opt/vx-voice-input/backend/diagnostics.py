@@ -1,4 +1,4 @@
-"""Privacy-safe system diagnostics and pre-filled mailto: bug report builder."""
+"""Privacy-safe system diagnostics, 7-day rolling logs, and pre-filled mailto: bug reports."""
 from __future__ import annotations
 
 import os
@@ -8,9 +8,9 @@ import sys
 import urllib.parse
 from typing import Any
 
-from . import config_store, ibus_setup, secrets_store, text_inject
+from . import config_store, ibus_setup, logger, secrets_store, text_inject
 
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 SUPPORT_EMAIL = "support@vespronix.com"
 
 
@@ -64,8 +64,7 @@ def collect_debug_info(runtime_mode: str = "native") -> dict[str, Any]:
     }
 
 
-def format_debug_report(runtime_mode: str = "native") -> str:
-    """Format diagnostic info as a clean plain-text block for copying or bug reports."""
+def _format_header(runtime_mode: str = "native") -> str:
     info = collect_debug_info(runtime_mode=runtime_mode)
     lines = [
         f"VX Voice Input Diagnostics (v{info['version']})",
@@ -82,19 +81,25 @@ def format_debug_report(runtime_mode: str = "native") -> str:
     return "\n".join(lines)
 
 
+def format_debug_report(runtime_mode: str = "native") -> str:
+    """Format diagnostics + full rolling 7-day sanitized logs for Copy Debug Info."""
+    header = _format_header(runtime_mode=runtime_mode)
+    logs = logger.read_all_7day_logs()
+    return f"{header}\n\n--- Rolling 7-Day Diagnostic Logs (Redacted) ---\n{logs}"
+
+
 def build_bug_report_mailto(runtime_mode: str = "native") -> str:
-    """Generate a pre-filled mailto:support@vespronix.com URL with subject and diagnostics."""
+    """Generate a pre-filled mailto:support@vespronix.com URL with recent errors & events."""
     subject = f"[VX Voice Input v{APP_VERSION}] Bug Report"
-    report = format_debug_report(runtime_mode=runtime_mode)
+    header = _format_header(runtime_mode=runtime_mode)
+    summary = logger.read_recent_summary(max_events=25, max_errors=15, max_chars=950)
     body = (
-        "Please describe what happened:\n\n"
-        "Steps to reproduce:\n"
-        "1. \n"
-        "2. \n\n"
-        "Expected behavior:\n\n"
-        "Actual behavior:\n\n"
+        "Please describe what happened (optional):\n\n"
         "--- System Diagnostics ---\n"
-        f"{report}\n"
+        f"{header}\n\n"
+        "--- Recent Activity & Errors ---\n"
+        f"{summary}\n\n"
+        "(Full 7-day logs were also copied to your clipboard — paste here if needed.)\n"
     )
     query = urllib.parse.urlencode(
         {"subject": subject, "body": body},

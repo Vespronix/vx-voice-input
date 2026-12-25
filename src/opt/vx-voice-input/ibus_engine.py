@@ -138,7 +138,7 @@ def main() -> int:
         comp = IBus.Component.new(
             "com.vespronix.VXVoiceInput",
             "VX Voice Input",
-            "2.5.0",
+            "2.6.0",
             "MIT",
             "Vespronix <support@vespronix.com>",
             "https://vespronix.com",

@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import browsers, chime, config_store, db, gemini_api, hotkey, ibus_setup, languages, text_inject
+from . import browsers, chime, config_store, db, gemini_api, hotkey, ibus_setup, languages, logger, rule_polish, text_inject
 from .gemini_live import TranscriptAccumulator
 from .server import AppState, DEFAULT_APP_DIR
 
@@ -171,6 +171,13 @@ class QtDesktopController(_BrowserLifecycleMixin):
         bridge = _Bridge()
 
         app = QApplication.instance() or QApplication(sys.argv)
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("com.vespronix.vx-voice-input")
+            except Exception:
+                pass
         app.setApplicationName("VX Voice Input")
         app.setDesktopFileName("vx-voice-input")
         app.setQuitOnLastWindowClosed(False)
@@ -718,19 +725,150 @@ class QtDesktopController(_BrowserLifecycleMixin):
             self._pill.hide()
 
     def _toggle_pill_dictation(self) -> None:
+        cfg = config_store.load_config()
+        is_browser_mode = self.state.runtime_mode == "browser" or cfg.get("mode") == "browser"
+
         if self._pill_listening:
             self._bridge.pill_state.emit("processing")
             self._bridge.pill_status.emit("Finishing...")
-            self.state.live_stt.stop()
+            if is_browser_mode and self.state.has_browser_bridge():
+                self.state.emit_browser_cmd("stop")
+            else:
+                self.state.live_stt.stop()
             return
 
-        cfg = config_store.load_config()
+        if is_browser_mode and not cfg.get("api_key"):
+            if not self.state.has_browser_bridge():
+                logger.log_event("hud", "browser_bridge_unavailable", level="WARN")
+                self._bridge.pill_state.emit("error")
+                self._bridge.pill_status.emit("Open Browser")
+                self._show_main_window()
+                return
+            self._cancel_requested = False
+            self._pill_listening = True
+            self._bridge.pill_lang.emit(_format_lang_badge(cfg))
+            self._bridge.pill_state.emit("listening")
+            self._bridge.pill_status.emit("Listening...")
+            if cfg.get("audio_chime", True):
+                chime.play_chime("start")
+            injection_mode = (cfg.get("injection_mode") or "auto").strip().lower()
+            prev_engine = ibus_setup.activate_for_dictation() if injection_mode in ("auto", "ibus") else None
+            self._previous_ibus_engine = prev_engine
+            sub_q = self.state.subscribe_browser_stt()
+            self.state.emit_browser_cmd("start")
+            logger.log_event("hud", f"floating_mic_start mode=browser lang={cfg.get('input_language', 'ur-PK')}")
+
+            def _browser_loop() -> None:
+                acc = TranscriptAccumulator()
+                live_typer = (
+                    text_inject.LiveCursorTyper()
+                    if (sys.platform in ("win32", "darwin") and injection_mode != "clipboard")
+                    else None
+                )
+                translated_final = ""
+                try:
+                    while True:
+                        try:
+                            ev = sub_q.get(timeout=0.5)
+                        except queue.Empty:
+                            continue
+                        et = ev.get("type")
+                        txt = str(ev.get("text") or "").strip()
+                        if et == "interim" and txt:
+                            acc.on_interim(txt)
+                            if sys.platform.startswith("linux"):
+                                text_inject.send_ibus_preedit(acc.preedit_window(220))
+                            elif live_typer is not None:
+                                live_typer.update_live(acc.full_text())
+                            self._bridge.pill_status.emit(txt)
+                        elif et == "final" and txt:
+                            acc.on_final(txt)
+                            if sys.platform.startswith("linux"):
+                                text_inject.send_ibus_preedit(acc.preedit_window(220))
+                            elif live_typer is not None:
+                                live_typer.update_live(acc.full_text())
+                            self._bridge.pill_status.emit(txt)
+                        elif et == "error":
+                            logger.log_event("hud", f"browser_stt_error {txt}", level="ERROR")
+                            self._bridge.pill_state.emit("error")
+                            self._bridge.pill_status.emit(txt or "Browser error")
+                            break
+                        elif et == "done":
+                            translated_final = txt
+                            break
+                finally:
+                    self.state.unsubscribe_browser_stt(sub_q)
+                    self._pill_listening = False
+
+                if self._cancel_requested:
+                    if sys.platform.startswith("linux"):
+                        text_inject.send_ibus_preedit("")
+                    elif live_typer is not None and live_typer.typed_text:
+                        live_typer.cancel()
+                    if cfg.get("audio_chime", True):
+                        chime.play_chime("stop")
+                    ibus_setup.restore_engine(prev_engine)
+                    self._previous_ibus_engine = None
+                    self._bridge.pill_state.emit("idle")
+                    self._bridge.pill_status.emit("Canceled")
+                    return
+
+                raw = translated_final or acc.finalize()
+                if not raw:
+                    if sys.platform.startswith("linux"):
+                        text_inject.send_ibus_preedit("")
+                    elif live_typer is not None and live_typer.typed_text:
+                        live_typer.cancel()
+                    if cfg.get("audio_chime", True):
+                        chime.play_chime("stop")
+                    ibus_setup.restore_engine(prev_engine)
+                    self._previous_ibus_engine = None
+                    self._bridge.pill_state.emit("idle")
+                    self._bridge.pill_status.emit("VX Mic Ready")
+                    return
+
+                final_text = rule_polish.apply_rule_polish(
+                    raw,
+                    lang_code=cfg.get("target_language") if (translated_final and cfg.get("target_language") != "none") else cfg.get("input_language", "ur-PK"),
+                    custom_dictionary=cfg.get("custom_dictionary", []),
+                )
+
+                def _gui_cb(val: str) -> bool:
+                    self._bridge.clipboard_set.emit(val)
+                    return True
+
+                if live_typer is not None and live_typer.active:
+                    ok = live_typer.commit_final(final_text)
+                    status_msg = ("Typed (Win32)" if sys.platform == "win32" else "Typed (macOS)") if ok else "Error"
+                    if not ok:
+                        ok, status_msg = text_inject.inject_text(final_text, injection_mode=injection_mode, clipboard_setter=_gui_cb)
+                else:
+                    ok, status_msg = text_inject.inject_text(final_text, injection_mode=injection_mode, clipboard_setter=_gui_cb)
+
+                if ok and cfg.get("save_floating_history", True):
+                    _save_floating_dictation(final_text)
+                if cfg.get("audio_chime", True):
+                    chime.play_chime("stop")
+                if prev_engine:
+                    time.sleep(0.15)
+                    ibus_setup.restore_engine(prev_engine)
+                    self._previous_ibus_engine = None
+                logger.log_event("hud", f"floating_mic_done mode=browser ok={ok} status={status_msg}")
+                self._bridge.pill_state.emit("idle" if ok else "error")
+                self._bridge.pill_status.emit(status_msg)
+
+            threading.Thread(target=_browser_loop, daemon=True).start()
+            return
+
         api_key = cfg.get("api_key", "")
         if not api_key:
+            logger.log_event("hud", "missing_api_key", level="WARN")
             self._bridge.pill_state.emit("error")
             self._bridge.pill_status.emit("Add API Key")
             self._show_main_window()
             return
+
+        logger.log_event("hud", f"floating_mic_start mode=api lang={cfg.get('input_language', 'ur-PK')}")
 
         self._cancel_requested = False
         self._pill_listening = True
@@ -875,6 +1013,7 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 time.sleep(0.15)
                 ibus_setup.restore_engine(prev_engine)
                 self._previous_ibus_engine = None
+            logger.log_event("hud", f"floating_mic_done mode=api ok={ok} status={status_msg}")
             self._bridge.pill_state.emit("idle" if ok else "error")
             self._bridge.pill_status.emit(status_msg)
 

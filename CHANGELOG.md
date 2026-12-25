@@ -2,6 +2,16 @@
 
 All notable changes to **VX Voice Input** are documented in this file.
 
+## [2.6.0] - 2026-12-25
+### Added
+- **7-Day OWASP / NIST SP 800-92 Rolling Diagnostic Logger (`backend/logger.py`):** Daily rotation (`backupCount=7`), auto secret/token redaction, `Copy Debug Info` copies full 7-day logs by default, `Report a Bug` auto-populates recent errors & last 25 events in email AND copies full 7-day logs to clipboard, plus `Export 7-Day Logs` download button in `About`.
+- **Unified 3-OS Icons:** Added multi-size Windows `vx-voice-input.ico` (`16`–`256px` wired into PyInstaller `spec`, Inno Setup `SetupIconFile`, and Win32 `AppUserModelID`) and macOS `vx-voice-input.icns` (wired into `spec`, `Info.plist`, and `build-macos.sh`).
+- **macOS Safari Support:** Added built-in `Safari` detection and browser card shown exclusively on macOS (keeping Chrome & Edge on Linux/Windows).
+- **Browser Mode Floating Mic Bridge & Offline Rule-Based Polish (`backend/rule_polish.py`):** Zero-API-key floating mic dictation across Linux/Windows/macOS using the active Browser Mode tab's `webkitSpeechRecognition` + offline rule-based cleanup (whitespace, stutters, `Custom Dictionary`, basic punctuation).
+
+### Improved
+- **Microsoft Edge Error Guidance:** Clear actionable status message and diagnostic log when Edge's speech backend returns a `network` error.
+
 ## [2.5.0] - 2026-12-25
 ### Added
 - **Real-Time Word-by-Word Floating Mic Typing (Windows & macOS):** Added `LiveCursorTyper` (common-prefix diff with backspace + Unicode insertion) using `Win32 SendInput` on Windows and `CoreGraphics CGEventKeyboardSetUnicodeString` on macOS. Raw spoken text now appears live at the cursor while speaking and is cleanly replaced in-place with Smart Polish (+ Translation if enabled) on Stop.

@@ -26,6 +26,8 @@ from . import (
     hotkey,
     ibus_setup,
     languages,
+    logger,
+    rule_polish,
     text_inject,
     updater,
 )
@@ -62,6 +64,48 @@ class AppState:
         self.auth_token = auth_token if auth_token is not None else secrets.token_urlsafe(24)
         self.last_heartbeat = time.time()
         self.live_stt = LiveTranscribeManager()
+        self._bridge_lock = __import__("threading").Lock()
+        self._browser_cmd_subs: list[queue.Queue] = []
+        self._browser_stt_subs: list[queue.Queue] = []
+
+    def has_browser_bridge(self) -> bool:
+        with self._bridge_lock:
+            return bool(self._browser_cmd_subs)
+
+    def subscribe_browser_cmd(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue()
+        with self._bridge_lock:
+            self._browser_cmd_subs.append(q)
+        return q
+
+    def unsubscribe_browser_cmd(self, q: queue.Queue) -> None:
+        with self._bridge_lock:
+            if q in self._browser_cmd_subs:
+                self._browser_cmd_subs.remove(q)
+
+    def emit_browser_cmd(self, cmd: str) -> bool:
+        with self._bridge_lock:
+            subs = list(self._browser_cmd_subs)
+        for q in subs:
+            q.put({"cmd": cmd})
+        return bool(subs)
+
+    def subscribe_browser_stt(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue()
+        with self._bridge_lock:
+            self._browser_stt_subs.append(q)
+        return q
+
+    def unsubscribe_browser_stt(self, q: queue.Queue) -> None:
+        with self._bridge_lock:
+            if q in self._browser_stt_subs:
+                self._browser_stt_subs.remove(q)
+
+    def emit_browser_stt(self, event: dict[str, Any]) -> None:
+        with self._bridge_lock:
+            subs = list(self._browser_stt_subs)
+        for q in subs:
+            q.put(event)
 
 
 def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandler]:
@@ -199,6 +243,42 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                         "mailto": diagnostics.build_bug_report_mailto(runtime_mode=state.runtime_mode),
                     }
                 )
+                return
+
+            if path == "/api/diagnostics/logs":
+                payload = diagnostics.format_debug_report(runtime_mode=state.runtime_mode).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="vx-voice-input-7day-logs.txt"')
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
+            if path == "/api/browser-bridge/commands":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.send_header("Connection", "keep-alive")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                sub_q = state.subscribe_browser_cmd()
+                try:
+                    self.wfile.write(b": bridge-connected\n\n")
+                    self.wfile.flush()
+                    while True:
+                        try:
+                            event = sub_q.get(timeout=10.0)
+                            frame = f"event: command\ndata: {json.dumps(event)}\n\n".encode("utf-8")
+                            self.wfile.write(frame)
+                            self.wfile.flush()
+                        except queue.Empty:
+                            self.wfile.write(b": keepalive\n\n")
+                            self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                finally:
+                    state.unsubscribe_browser_cmd(sub_q)
                 return
 
             if path == "/api/sessions":
@@ -372,6 +452,33 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                 )
                 return
 
+            if path == "/api/log":
+                cat = str(data.get("category") or "ui")
+                msg = str(data.get("message") or "")
+                lvl = str(data.get("level") or "INFO")
+                if msg:
+                    logger.log_event(cat, msg, level=lvl)
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/browser-bridge/event":
+                ev_type = str(data.get("type") or "").strip()
+                ev_text = str(data.get("text") or "")
+                if ev_type in ("interim", "final", "done", "error"):
+                    state.emit_browser_stt({"type": ev_type, "text": ev_text})
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/rule-polish":
+                cfg = config_store.load_config()
+                cleaned = rule_polish.apply_rule_polish(
+                    str(data.get("text") or ""),
+                    lang_code=str(data.get("source_lang") or cfg.get("input_language", "ur-PK")),
+                    custom_dictionary=cfg.get("custom_dictionary", []),
+                )
+                self._send_json({"text": cleaned})
+                return
+
             if path == "/api/hotkey/install":
                 binding = str(data.get("binding") or hotkey.DEFAULT_BINDING).strip() or hotkey.DEFAULT_BINDING
                 ok, message = hotkey.apply_hotkey(binding=binding, on_win_update=state.on_hotkey_update)
@@ -478,11 +585,15 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                 target_browser = data.get("browser", config_store.load_config().get("browser", "chrome"))
                 if target_mode == "browser":
                     if target_browser not in config_store.VALID_BROWSERS:
-                        self._send_json({"error": "Invalid browser. Use 'chrome' or 'edge'."}, status=400)
+                        self._send_json({"error": "Invalid browser. Use 'chrome', 'edge', or 'safari'."}, status=400)
                         return
                     available = browsers.detect_browsers()
                     if not available.get(target_browser, {}).get("installed"):
-                        label = "Microsoft Edge" if target_browser == "edge" else "Google Chrome"
+                        label = (
+                            "Microsoft Edge"
+                            if target_browser == "edge"
+                            else ("Safari" if target_browser == "safari" else "Google Chrome")
+                        )
                         self._send_json(
                             {"error": f"{label} is not installed on this system."},
                             status=400,

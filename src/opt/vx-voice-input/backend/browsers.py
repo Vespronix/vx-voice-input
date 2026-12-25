@@ -129,6 +129,12 @@ def detect_browsers(
             ),
             exists_fn,
         )
+        safari_bin = "/Applications/Safari.app" if exists_fn("/Applications/Safari.app") else None
+        return {
+            "chrome": {"installed": bool(chrome_bin), "binary": chrome_bin},
+            "edge": {"installed": bool(edge_bin), "binary": edge_bin},
+            "safari": {"installed": bool(safari_bin), "binary": safari_bin},
+        }
     else:
         chrome_bin = _find_linux_binary(LINUX_CHROME_CANDIDATES, which_fn)
         edge_bin = _find_linux_binary(LINUX_EDGE_CANDIDATES, which_fn)
@@ -136,17 +142,24 @@ def detect_browsers(
     return {
         "chrome": {"installed": bool(chrome_bin), "binary": chrome_bin},
         "edge": {"installed": bool(edge_bin), "binary": edge_bin},
+        "safari": {"installed": False, "binary": None},
     }
 
 
 def launch_browser_app(browser: str, url: str) -> subprocess.Popen[bytes]:
-    """Launch Chrome or Edge in dedicated --app mode with an isolated profile dir."""
+    """Launch Chrome, Edge, or macOS Safari in dedicated window with isolated profile dir."""
     browsers = detect_browsers()
-    key = "edge" if browser == "edge" else "chrome"
+    key = browser if browser in ("chrome", "edge", "safari") else "chrome"
+    if key == "safari" and sys.platform == "darwin":
+        return subprocess.Popen(
+            ["open", "-a", "Safari", url],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     info = browsers.get(key, {})
     binary = info.get("binary")
     if not binary:
-        label = "Microsoft Edge" if key == "edge" else "Google Chrome"
+        label = "Microsoft Edge" if key == "edge" else ("Safari" if key == "safari" else "Google Chrome")
         raise FileNotFoundError(f"{label} is not installed or not found on this system.")
 
     profile_dir = get_browser_profile_dir(key)

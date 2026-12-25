@@ -20,6 +20,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\VX-Voice-Input.exe
+SetupIconFile=vx-voice-input.ico
 PrivilegesRequiredOverridesAllowed=dialog
 
 [Languages]

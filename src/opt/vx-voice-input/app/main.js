@@ -364,15 +364,23 @@ function selectSetupCard(mode) {
 }
 
 function selectBrowserSubcard(browser) {
-    selectedBrowser = browser === 'edge' ? 'edge' : 'chrome';
+    selectedBrowser = ['chrome', 'edge', 'safari'].includes(browser) ? browser : 'chrome';
     const subChrome = document.getElementById('subcardChrome');
     const subEdge = document.getElementById('subcardEdge');
+    const subSafari = document.getElementById('subcardSafari');
 
-    const isChrome = selectedBrowser === 'chrome';
-    subChrome.classList.toggle('selected', isChrome);
-    subChrome.setAttribute('aria-checked', String(isChrome));
-    subEdge.classList.toggle('selected', !isChrome);
-    subEdge.setAttribute('aria-checked', String(!isChrome));
+    if (subChrome) {
+        subChrome.classList.toggle('selected', selectedBrowser === 'chrome');
+        subChrome.setAttribute('aria-checked', String(selectedBrowser === 'chrome'));
+    }
+    if (subEdge) {
+        subEdge.classList.toggle('selected', selectedBrowser === 'edge');
+        subEdge.setAttribute('aria-checked', String(selectedBrowser === 'edge'));
+    }
+    if (subSafari) {
+        subSafari.classList.toggle('selected', selectedBrowser === 'safari');
+        subSafari.setAttribute('aria-checked', String(selectedBrowser === 'safari'));
+    }
     document.getElementById('browserFeedback').innerText = '';
 }
 
@@ -1060,8 +1068,19 @@ if (SpeechRecognition) {
 
     recognition.onerror = (event) => {
         if (event.error !== 'no-speech') {
-            setStatus(`Mic Error: ${event.error}`, true);
-            setTimeout(() => setStatus('Ready', false), 4500);
+            let msg = `Mic Error: ${event.error}`;
+            if (event.error === 'network') {
+                msg = 'Browser speech server unreachable (common on Edge). Switch to Google Chrome or Gemini API Mode.';
+            } else if (event.error === 'not-allowed') {
+                msg = 'Microphone / Speech Recognition permission denied.';
+            }
+            setStatus(msg, true);
+            fetch('/api/log', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category: 'browser_stt', message: `error=${event.error}`, level: 'ERROR' }),
+            }).catch(() => {});
+            setTimeout(() => setStatus('Ready', false), 5000);
         }
     };
 
@@ -1645,17 +1664,103 @@ async function copyDebugInfo() {
     }
 }
 
+function export7DayLogs() {
+    window.location.href = '/api/diagnostics/logs';
+}
+
 async function reportBug() {
     try {
         const data = await apiJson('/api/diagnostics');
+        if (data.report) {
+            await copyTextReliable(data.report);
+        }
         if (data.mailto) {
             await fetch(`/api/open?url=${encodeURIComponent(data.mailto)}`);
-            setStatus('Opening email client...', true);
-            setTimeout(() => setStatus('Ready', false), 2500);
+            setStatus('Opening email client (full 7-day logs copied)...', true);
+            setTimeout(() => setStatus('Ready', false), 3000);
         }
     } catch (err) {
         setStatus(`Could not open mail client: ${err.message}`, true);
     }
+}
+
+function initBrowserFloatingBridge() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+    let bridgeRec = null;
+    let bridgeCollected = [];
+    let bridgeActive = false;
+
+    const sendEvent = (type, text = '') => {
+        fetch('/api/browser-bridge/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, text }),
+        }).catch(() => {});
+    };
+
+    const es = new EventSource('/api/browser-bridge/commands');
+    es.addEventListener('command', async (ev) => {
+        let cmd = '';
+        try {
+            cmd = JSON.parse(ev.data).cmd || '';
+        } catch (_) {
+            return;
+        }
+        if (cmd === 'start' && !bridgeActive) {
+            bridgeActive = true;
+            bridgeCollected = [];
+            bridgeRec = new SpeechRec();
+            bridgeRec.lang = (document.getElementById('inputLanguage') || {}).value || 'ur-PK';
+            bridgeRec.interimResults = true;
+            bridgeRec.continuous = true;
+            bridgeRec.onresult = (event) => {
+                let interim = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const t = (event.results[i][0] && event.results[i][0].transcript) || '';
+                    if (event.results[i].isFinal) {
+                        const clean = t.trim();
+                        if (clean) {
+                            bridgeCollected.push(clean);
+                            sendEvent('final', clean);
+                        }
+                    } else {
+                        interim += t;
+                    }
+                }
+                if (interim.trim()) sendEvent('interim', interim.trim());
+            };
+            bridgeRec.onerror = (e) => {
+                if (e.error !== 'no-speech') sendEvent('error', e.error);
+            };
+            bridgeRec.onend = async () => {
+                if (!bridgeActive) return;
+                bridgeActive = false;
+                let full = bridgeCollected.join(' ').trim();
+                const target = (document.getElementById('targetLanguage') || {}).value || 'none';
+                const source = (document.getElementById('inputLanguage') || {}).value || 'ur-PK';
+                if (full && target !== 'none' && typeof translateBrowserMode === 'function') {
+                    try {
+                        full = await translateBrowserMode(full, source.split('-')[0], target);
+                    } catch (_) {}
+                }
+                sendEvent('done', full);
+            };
+            try {
+                bridgeRec.start();
+            } catch (err) {
+                bridgeActive = false;
+                sendEvent('error', err.message || 'start_failed');
+            }
+        } else if (cmd === 'stop' && bridgeRec && bridgeActive) {
+            try {
+                bridgeRec.stop();
+            } catch (_) {
+                bridgeActive = false;
+                sendEvent('done', bridgeCollected.join(' ').trim());
+            }
+        }
+    });
 }
 
 function showInfoModal(title, message) {
@@ -1877,6 +1982,10 @@ function manualCheckForUpdates() {
 
 function applyPlatformUi() {
     const plat = appConfig.platform || 'linux';
+    const safariCard = document.getElementById('subcardSafari');
+    if (safariCard) {
+        safariCard.style.display = plat === 'macos' ? '' : 'none';
+    }
     const ibusRow = document.getElementById('ibusSettingsRow');
     if (ibusRow) {
         ibusRow.style.display = plat === 'linux' ? '' : 'none';
@@ -2054,6 +2163,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         });
     });
+
+    if (HOST_CONTEXT === 'browser') {
+        initBrowserFloatingBridge();
+    }
 
     setInterval(() => {
         fetch('/api/heartbeat').catch(() => {});

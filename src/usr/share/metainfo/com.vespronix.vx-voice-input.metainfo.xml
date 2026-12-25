@@ -24,6 +24,11 @@
     <category>AudioVideo</category>
   </categories>
   <releases>
+    <release version="2.6.0" date="2026-12-25">
+      <description>
+        <p>OWASP/NIST SP 800-92 7-day rolling diagnostic logger with automatic API key/token redaction, default 7-day Copy Debug Info, auto-populated Report a Bug email + Export 7-Day Logs, unified multi-OS icons (.ico, .icns, Windows AppUserModelID), macOS Safari support, Edge network error guidance, offline rule-based polish, and Browser Mode Floating Mic bridge.</p>
+      </description>
+    </release>
     <release version="2.5.0" date="2026-12-25">
       <description>
         <p>Unified real-time word-by-word Floating Mic typing on Windows (Win32 SendInput diff) and macOS (CoreGraphics CGEvent diff), stop-only Smart Polish and Translation across both Studio and Floating Mics, macOS NSPanel floating HUD flags, NSAppleEventsUsageDescription, native macOS open handler, and Apple HIG settings cleanup.</p>
