@@ -1546,3 +1546,79 @@ html[dir="rtl"] .close-modal {
         grid-template-columns: 1fr;
     }
 }
+
+/* === v3.0.0 WCAG 2.2 AA Reduced Motion, Live Mic Meter, SR Announcer & Undo Toast === */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.mic-meter-track {
+    width: 100%;
+    height: 10px;
+    background: var(--bg-surface-2, rgba(255, 255, 255, 0.08));
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+    margin-top: 8px;
+}
+
+.mic-meter-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #10b981, #22c55e, #f59e0b);
+    border-radius: 999px;
+    transition: width 100ms linear;
+}
+
+.undo-toast {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translate(-50%, 24px);
+    opacity: 0;
+    pointer-events: none;
+    background: var(--bg-elevated, #1e293b);
+    color: var(--text-primary, #f8fafc);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.18));
+    border-radius: 10px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    z-index: 2500;
+    transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.undo-toast.visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    pointer-events: auto;
+}
+
+.undo-toast-btn {
+    background: transparent;
+    border: 1px solid var(--brand-start, #10b981);
+    color: var(--brand-start, #10b981);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

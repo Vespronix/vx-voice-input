@@ -19,7 +19,7 @@ from .paths import ensure_app_dirs, get_state_dir
 CONTROL_SOCKET_NAME = "control.sock"
 SHORTCUT_NAME = "VX Voice Input Mic"
 SHORTCUT_COMMAND = "vx-voice-input --toggle-mic"
-DEFAULT_BINDING = "<Control><Alt>v"
+DEFAULT_BINDING = "<Control><Alt>space"
 MEDIA_KEYS_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys"
 CUSTOM_KEY_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 CUSTOM_KEY_PATH = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vx-voice-input/"
@@ -230,6 +230,172 @@ class WindowsHotkeyListener:
         self.registered = False
 
 
+MACOS_KEYCODES: dict[str, int] = {
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+    "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+    "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29,
+    "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
+    "space": 49, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97,
+    "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+}
+
+
+def parse_macos_accelerator(binding: str) -> tuple[int, int]:
+    """Parse accelerator like '<Control><Alt>space' into Quartz (cg_flags, keycode)."""
+    raw = (binding or DEFAULT_BINDING).strip()
+    lower = raw.lower()
+    flags = 0
+    if "<control>" in lower or "<ctrl>" in lower:
+        flags |= 1 << 18  # kCGEventFlagMaskControl
+    if "<alt>" in lower or "<option>" in lower:
+        flags |= 1 << 19  # kCGEventFlagMaskAlternate
+    if "<shift>" in lower:
+        flags |= 1 << 17  # kCGEventFlagMaskShift
+    if "<super>" in lower or "<meta>" in lower or "<cmd>" in lower:
+        flags |= 1 << 20  # kCGEventFlagMaskCommand
+    key_part = re.sub(r"<[^>]+>", "", raw).strip().lower()
+    return flags, MACOS_KEYCODES.get(key_part, -1)
+
+
+class MacOSHotkeyListener:
+    """Native macOS global toggle shortcut listener via Quartz CGEventTap (requires Accessibility)."""
+
+    def __init__(self, on_toggle: Callable[[], None], binding: str = DEFAULT_BINDING) -> None:
+        self._on_toggle = on_toggle
+        self._binding = (binding or DEFAULT_BINDING).strip() or DEFAULT_BINDING
+        self._thread: threading.Thread | None = None
+        self._runloop = None
+        self._tap_cb = None
+        self.registered = False
+        self.last_error = ""
+
+    def start(self) -> None:
+        if sys.platform != "darwin":
+            return
+        self.stop()
+        req_flags, req_code = parse_macos_accelerator(self._binding)
+        if req_code < 0:
+            self.last_error = f"Unsupported macOS shortcut: {self._binding}"
+            self.registered = False
+            return
+        ready = threading.Event()
+
+        def _loop() -> None:
+            try:
+                cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+                cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+                kCGSessionEventTap = 1
+                kCGHeadInsertEventTap = 0
+                kCGEventTapOptionListenOnly = 1
+                kCGEventKeyDown = 10
+                kCGKeyboardEventKeycode = 9
+                mask = 1 << kCGEventKeyDown
+
+                CFCallback = ctypes.CFUNCTYPE(
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_uint32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                )
+
+                cg.CGEventGetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+                cg.CGEventGetIntegerValueField.restype = ctypes.c_int64
+                cg.CGEventGetFlags.argtypes = [ctypes.c_void_p]
+                cg.CGEventGetFlags.restype = ctypes.c_uint64
+                cg.CGEventTapCreate.restype = ctypes.c_void_p
+                cg.CGEventTapCreate.argtypes = [
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.c_uint64,
+                    CFCallback,
+                    ctypes.c_void_p,
+                ]
+                cf.CFMachPortCreateRunLoopSource.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
+                cf.CFMachPortCreateRunLoopSource.restype = ctypes.c_void_p
+                cf.CFRunLoopGetCurrent.restype = ctypes.c_void_p
+                cf.CFRunLoopAddSource.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+                cf.CFRunLoopRun.argtypes = []
+                cf.CFRunLoopStop.argtypes = [ctypes.c_void_p]
+                common_modes = ctypes.c_void_p.in_dll(cf, "kCFRunLoopCommonModes")
+
+                mod_mask = (1 << 17) | (1 << 18) | (1 << 19) | (1 << 20)
+
+                def _cb(_proxy, ev_type, event, _refcon):
+                    if ev_type == kCGEventKeyDown and event:
+                        code = int(cg.CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode))
+                        flags = int(cg.CGEventGetFlags(event)) & mod_mask
+                        if code == req_code and flags == req_flags:
+                            threading.Thread(target=self._on_toggle, daemon=True).start()
+                    return event
+
+                self._tap_cb = CFCallback(_cb)
+                tap = cg.CGEventTapCreate(
+                    kCGSessionEventTap,
+                    kCGHeadInsertEventTap,
+                    kCGEventTapOptionListenOnly,
+                    mask,
+                    self._tap_cb,
+                    None,
+                )
+                if not tap:
+                    self.last_error = "Enable Accessibility permission for VX Voice Input in System Settings."
+                    self.registered = False
+                    ready.set()
+                    return
+                src = cf.CFMachPortCreateRunLoopSource(None, tap, 0)
+                rl = cf.CFRunLoopGetCurrent()
+                self._runloop = (cf, rl)
+                cf.CFRunLoopAddSource(rl, src, common_modes)
+                self.registered = True
+                self.last_error = ""
+                ready.set()
+                cf.CFRunLoopRun()
+            except Exception as exc:
+                self.registered = False
+                self.last_error = str(exc)
+                ready.set()
+
+        self._thread = threading.Thread(target=_loop, daemon=True)
+        self._thread.start()
+        ready.wait(timeout=1.5)
+
+    def update_binding(self, binding: str) -> tuple[bool, str]:
+        self._binding = (binding or DEFAULT_BINDING).strip() or DEFAULT_BINDING
+        if sys.platform != "darwin":
+            return False, "Not running on macOS."
+        self.start()
+        if self.registered:
+            return True, f"macOS global shortcut active ({self._binding})."
+        return False, self.last_error or f"Could not register {self._binding}."
+
+    def stop(self) -> None:
+        if self._runloop is not None:
+            try:
+                cf, rl = self._runloop
+                cf.CFRunLoopStop(rl)
+            except Exception:
+                pass
+            self._runloop = None
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=1.0)
+        self._thread = None
+        self.registered = False
+
+
+def get_linux_desktop_env() -> str:
+    """Return normalized desktop environment name on Linux (e.g., 'gnome', 'kde', 'xfce')."""
+    raw = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "").lower()
+    if "gnome" in raw or "ubuntu" in raw or "unity" in raw:
+        return "gnome"
+    if "kde" in raw or "plasma" in raw:
+        return "kde"
+    if "xfce" in raw:
+        return "xfce"
+    return raw or "unknown"
+
+
 def _parse_str_list(raw: str) -> list[str]:
     text = (raw or "").strip()
     if text.startswith("@as"):
@@ -290,7 +456,12 @@ def install_gnome_shortcut(binding: str = DEFAULT_BINDING) -> tuple[bool, str]:
     """Register a custom GNOME global shortcut without overwriting existing shortcuts."""
     gsettings = shutil.which("gsettings")
     if not gsettings:
-        return False, "GNOME gsettings utility is not available on this desktop."
+        de = get_linux_desktop_env()
+        if de == "kde":
+            return False, "KDE Plasma detected: bind 'vx-voice-input --toggle-mic' in System Settings -> Shortcuts."
+        if de == "xfce":
+            return False, "XFCE detected: bind 'vx-voice-input --toggle-mic' in Keyboard -> Application Shortcuts."
+        return False, f"Desktop '{de}' requires manual shortcut binding to 'vx-voice-input --toggle-mic'."
 
     proc = _run_gsettings(["get", MEDIA_KEYS_SCHEMA, "custom-keybindings"])
     if not proc or proc.returncode != 0:
@@ -326,13 +497,16 @@ def get_hotkey_status(current_binding: str = DEFAULT_BINDING, win_registered: bo
         }
     if sys.platform == "darwin":
         return {
-            "supported": False,
-            "installed": False,
+            "supported": True,
+            "installed": win_registered,
             "binding": current_binding or DEFAULT_BINDING,
             "platform": "macos",
         }
     st = is_gnome_shortcut_installed()
     st["platform"] = "linux"
+    st["desktop"] = get_linux_desktop_env()
+    if not st.get("installed") and st["desktop"] != "gnome":
+        st["hint"] = f"Bind '{SHORTCUT_COMMAND}' in {st['desktop'].upper()} Shortcut settings."
     return st
 
 
@@ -346,5 +520,7 @@ def apply_hotkey(
             return on_win_update(clean)
         return False, "Restart VX Voice Input to activate Windows global hotkey."
     if sys.platform == "darwin":
-        return False, "Configure global shortcuts in macOS System Settings -> Keyboard."
+        if on_win_update is not None:
+            return on_win_update(clean)
+        return False, "Restart VX Voice Input or grant Accessibility permission for macOS global hotkey."
     return install_gnome_shortcut(binding=clean)

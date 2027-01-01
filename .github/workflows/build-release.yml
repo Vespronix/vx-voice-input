@@ -1,6 +1,7 @@
 name: Test, Build & Release (Linux, Windows, macOS)
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     tags: ["v*"]

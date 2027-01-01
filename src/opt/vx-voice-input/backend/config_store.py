@@ -25,6 +25,7 @@ VALID_TRANSLATE_MODELS = (
 VALID_THEMES = ("system", "light", "dark")
 VALID_UI_LANGUAGES = ("en", "ur")
 VALID_INJECTION_MODES = ("auto", "ibus", "clipboard")
+VALID_SILENCE_TIMEOUTS = (0, 30, 60, 120)
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "setup_completed": False,
@@ -40,13 +41,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "input_language": "ur-PK",
     "target_language": "none",
     "smart_polish": True,
+    "voice_commands": True,
     "audio_device": "default",
     "audio_chime": True,
+    "silence_timeout_sec": 60,
     "injection_mode": "auto",
     "overlay_enabled": True,
     "save_floating_history": True,
     "autostart": True,
-    "global_hotkey": "<Control><Alt>v",
+    "global_hotkey": "<Control><Alt>space",
     "auto_check_updates": True,
     "dismissed_update_version": "",
     "last_update_check": 0,
@@ -68,6 +71,7 @@ def _sanitize_updates(updates: dict[str, Any], current: dict[str, Any]) -> dict[
         "sidebar_collapsed",
         "overlay_enabled",
         "smart_polish",
+        "voice_commands",
         "audio_chime",
         "save_floating_history",
         "autostart",
@@ -96,6 +100,14 @@ def _sanitize_updates(updates: dict[str, Any], current: dict[str, Any]) -> dict[
 
     if "injection_mode" in updates and updates["injection_mode"] in VALID_INJECTION_MODES:
         merged["injection_mode"] = updates["injection_mode"]
+
+    if "silence_timeout_sec" in updates:
+        try:
+            st_val = int(updates["silence_timeout_sec"])
+            if st_val in VALID_SILENCE_TIMEOUTS:
+                merged["silence_timeout_sec"] = st_val
+        except (TypeError, ValueError):
+            pass
 
     if "font_size" in updates:
         try:

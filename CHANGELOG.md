@@ -2,6 +2,21 @@
 
 All notable changes to **VX Voice Input** are documented in this file.
 
+## [3.0.0] - 2027-01-01
+### Added
+- **OWASP Security Hardening:** Added `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, loopback `Host` header DNS-rebinding protection, `POST /api/config/key` (`GET` returns `405`), and modular XSS allow-list HTML sanitizer (`app/sanitize.js`).
+- **Auto-Stop on Silence:** Configurable `silence_timeout_sec` (`Off`, `30s`, `60s`, `120s`; default `60s`) with PCM RMS voice activity detection in `gemini_live.py` to protect user API quota.
+- **Voice Commands (EN + UR):** Offline and AI-mode formatting commands (`new line`/`نئی سطر`, `new paragraph`/`نیا پیراگراف`, `question mark`/`سوالیہ نشان`, `exclamation mark`, `period`, `comma`) with Settings toggle.
+- **Cross-OS Global Toggle Shortcut (`Ctrl + Alt + Space`):** Unified conflict-free default toggle shortcut across Linux, Windows, and macOS, plus native macOS `MacOSHotkeyListener` (`Quartz CGEventTap`) and KDE/XFCE desktop-aware guidance on Linux.
+- **Live Microphone Test Meter:** Added `sample_input_level()` (`GET /api/audio/level`) and `Test Mic` RMS level bar in `Settings -> Audio`.
+- **WCAG 2.2 AA & ISO 9241 Ergonomics:** Added `@media (prefers-reduced-motion: reduce)`, `#srAnnouncer` (`aria-live="polite"`), in-app keyboard shortcuts (`app/shortcuts.js`: `Ctrl+N`, `Ctrl+F`, `Ctrl+Shift+C`, `Esc`, `?`), and 5-second Undo Delete toast (`app/dialogs.js`) for both paragraphs and sessions.
+- **Full JSON History Backup & SQLite Schema Versioning:** Added `PRAGMA user_version = 1`, `GET /api/backup/export`, and `POST /api/backup/import` with `Settings -> Privacy & Data` UI controls.
+- **Modular Architecture & CI/CD:** Extracted `backend/floating_pill.py`, `app/sanitize.js`, `app/dialogs.js`, and `app/shortcuts.js`; wired silent error paths to `logger.py`; added `workflow_dispatch` to `.github/workflows/build-release.yml`; removed duplicate legacy docs under `src/`.
+
+### Fixed
+- **Browser Mode Floating Mic With Saved API Key:** Changed `window.py` check from `if is_browser_mode and not cfg.get("api_key"):` to `if is_browser_mode:`.
+- **Browser Built-in Mic Consistency:** Switched Browser Built-in Mic to live raw dictation while speaking, with stop-only offline rule polish and stop-only translation.
+
 ## [2.6.1] - 2026-12-25
 ### Fixed
 - **Ephemeral Linux IBus Engine (No Permanent GNOME Language Bar Clutter):** Removed permanent addition of `('ibus', 'vx-voice-input')` to `org.gnome.desktop.input-sources` and added automatic cleanup on startup. During active Floating Mic dictation on GNOME Wayland, `vx-voice-input` is activated temporarily and immediately removed from the taskbar language switcher on stop, keeping only the user's own keyboards (`en`, `ur`).

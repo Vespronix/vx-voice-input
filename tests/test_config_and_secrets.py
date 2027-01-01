@@ -79,7 +79,7 @@ class TestConfigAndSecrets(unittest.TestCase):
         self.assertEqual(kept["ui_language"], "en")
         self.assertTrue(kept["autostart"])
         self.assertTrue(kept["auto_check_updates"])
-        self.assertEqual(kept["global_hotkey"], "<Control><Alt>v")
+        self.assertEqual(kept["global_hotkey"], "<Control><Alt>space")
         self.assertEqual(kept["api_key"], "DUMMY_KEEP_9999")
 
         cleared = config_store.reset_config(clear_api_key=True)

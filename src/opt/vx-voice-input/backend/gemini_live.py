@@ -343,6 +343,7 @@ class LiveTranscribeManager:
         input_language: str = "ur-PK",
         smart_polish: bool = True,
         audio_device: str = "default",
+        silence_timeout_sec: int = 60,
     ) -> None:
         clean_key = (api_key or "").strip()
         if not clean_key:
@@ -351,9 +352,13 @@ class LiveTranscribeManager:
         self.stop()
         self._stop_event = threading.Event()
         self.running = True
+        try:
+            timeout_s = max(0, int(silence_timeout_sec))
+        except (TypeError, ValueError):
+            timeout_s = 60
         self._worker = threading.Thread(
             target=self._run_session,
-            args=(clean_key, model_pref, input_language, bool(smart_polish), audio_device or "default"),
+            args=(clean_key, model_pref, input_language, bool(smart_polish), audio_device or "default", timeout_s),
             daemon=True,
         )
         self._worker.start()
@@ -428,10 +433,27 @@ class LiveTranscribeManager:
         input_language: str,
         smart_polish: bool = True,
         audio_device: str = "default",
+        silence_timeout_sec: int = 60,
     ) -> None:
+        import array
+        import math
+
+        from . import logger
+
         capture = AudioCapture(device=audio_device)
         models = resolve_transcribe_models(model_pref)
         model_idx = 0
+        last_activity_ts = time.time()
+
+        def _chunk_has_voice(pcm: bytes) -> bool:
+            if not pcm or len(pcm) < 2:
+                return False
+            arr = array.array("h")
+            arr.frombytes(pcm[: len(pcm) - (len(pcm) % 2)])
+            if not arr:
+                return False
+            rms = math.sqrt(sum(float(s) * float(s) for s in arr) / len(arr))
+            return rms >= 180.0
 
         try:
             capture.start()
@@ -456,7 +478,16 @@ class LiveTranscribeManager:
                     session_started = time.time()
 
                     def _sender(sock_ref: SimpleWebSocket) -> None:
+                        nonlocal last_activity_ts
                         while not self._stop_event.is_set() and not session_reconnect.is_set():
+                            if silence_timeout_sec > 0 and (time.time() - last_activity_ts) >= silence_timeout_sec:
+                                logger.log_event("live_stt", f"auto_stop_silence secs={silence_timeout_sec}")
+                                self._emit({
+                                    "type": "status",
+                                    "message": f"Auto-stopped after {silence_timeout_sec}s of silence.",
+                                })
+                                self._stop_event.set()
+                                break
                             if (time.time() - session_started) >= RECONNECT_AFTER_SECS:
                                 session_reconnect.set()
                                 break
@@ -464,6 +495,8 @@ class LiveTranscribeManager:
                             if not chunk:
                                 time.sleep(0.02)
                                 continue
+                            if _chunk_has_voice(chunk):
+                                last_activity_ts = time.time()
                             payload = {
                                 "realtimeInput": {
                                     "audio": {
@@ -474,7 +507,8 @@ class LiveTranscribeManager:
                             }
                             try:
                                 sock_ref.send_text(json.dumps(payload))
-                            except Exception:
+                            except Exception as send_exc:
+                                logger.log_event("live_stt", f"ws_send_error {send_exc}", level="WARN")
                                 session_reconnect.set()
                                 break
 
@@ -490,6 +524,8 @@ class LiveTranscribeManager:
                         except json.JSONDecodeError:
                             continue
                         for evt in parse_server_content(data):
+                            if evt.get("type") in ("interim", "final"):
+                                last_activity_ts = time.time()
                             self._emit(evt)
 
                     if self._stop_event.is_set():

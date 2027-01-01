@@ -24,6 +24,11 @@
     <category>AudioVideo</category>
   </categories>
   <releases>
+    <release version="3.0.0" date="2027-01-01">
+      <description>
+        <p>Major v3.0.0 release: OWASP CSP/security headers and DNS rebinding Host validation, POST-only API key retrieval, XSS allow-list HTML sanitizer, Browser Mode Floating Mic bug fix, stop-only rule polish and translation in Browser Built-in Mic, Auto-Stop on Silence, English/Urdu Voice Commands, unified Ctrl+Alt+Space toggle shortcut across all 3 OSes, native macOS CGEventTap global hotkey, KDE/XFCE Linux desktop guidance, live microphone RMS level meter, WCAG 2.2 AA prefers-reduced-motion and aria-live announcer, in-app keyboard shortcuts guide, 5-second Undo Delete toast, SQLite schema versioning with full JSON backup/import, modular JS/Python extraction, and workflow_dispatch CI/CD.</p>
+      </description>
+    </release>
     <release version="2.6.1" date="2026-12-25">
       <description>
         <p>Use an ephemeral Linux IBus engine that activates only during active Floating Mic dictation and immediately removes itself from the GNOME taskbar language switcher on stop, auto-clean legacy entries on startup, update IBus metadata to language=other and symbol=VX, and fix Windows CI logger file-handle cleanup.</p>

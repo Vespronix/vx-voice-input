@@ -162,8 +162,27 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                     pass
             return "", False
 
+        def _validate_host(self) -> bool:
+            """Guard against DNS rebinding attacks by allowing only loopback Host headers."""
+            host_hdr = (self.headers.get("Host") or "").strip().lower()
+            if not host_hdr:
+                return True
+            host_only = host_hdr
+            if host_hdr.startswith("["):
+                end = host_hdr.find("]")
+                host_only = host_hdr[: end + 1] if end != -1 else host_hdr
+            elif ":" in host_hdr:
+                host_only = host_hdr.rsplit(":", 1)[0]
+            if host_only not in ("127.0.0.1", "localhost", "[::1]"):
+                logger.log_event("security", f"blocked_host_header host={host_hdr}", level="WARN")
+                self._send_json({"error": "Forbidden host header"}, status=403)
+                return False
+            return True
+
         def _require_auth(self) -> bool:
-            """Verify per-launch session token so random browser tabs cannot access the app."""
+            """Verify loopback Host header and per-launch session token."""
+            if not self._validate_host():
+                return False
             if not state.auth_token:
                 return True
             provided, from_query = self._extract_token()
@@ -180,6 +199,17 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                     f"vx_token={state.auth_token}; Path=/; HttpOnly; SameSite=Strict",
                 )
                 self._set_auth_cookie = False
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; "
+                "connect-src 'self' https://translate.googleapis.com; "
+                "frame-ancestors 'none'; base-uri 'self'",
+            )
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
@@ -198,8 +228,24 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                 return
 
             if path == "/api/config/key":
-                key = config_store.load_config().get("api_key", "")
-                self._send_json({"api_key": key})
+                self._send_json({"error": "Use POST /api/config/key with session token"}, status=405)
+                return
+
+            if path == "/api/audio/level":
+                cfg = config_store.load_config()
+                qs = urllib.parse.parse_qs(parsed.query)
+                dev = (qs.get("device") or [cfg.get("audio_device", "default")])[0]
+                self._send_json(audio_devices.sample_input_level(device_id=dev))
+                return
+
+            if path == "/api/backup/export":
+                payload = json.dumps(db.export_all_sessions(), ensure_ascii=False, indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="vx-voice-input-backup.json"')
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
                 return
 
             if path == "/api/browsers":
@@ -469,12 +515,25 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                 self._send_json({"ok": True})
                 return
 
+            if path == "/api/config/key":
+                key = config_store.load_config().get("api_key", "")
+                self._send_json({"api_key": key})
+                return
+
+            if path == "/api/backup/import":
+                items = data.get("sessions") if isinstance(data, dict) else []
+                count = db.import_backup_sessions(items if isinstance(items, list) else [])
+                logger.log_event("backup", f"imported_sessions count={count}")
+                self._send_json({"ok": True, "imported": count, "sessions": db.list_sessions()})
+                return
+
             if path == "/api/rule-polish":
                 cfg = config_store.load_config()
                 cleaned = rule_polish.apply_rule_polish(
                     str(data.get("text") or ""),
                     lang_code=str(data.get("source_lang") or cfg.get("input_language", "ur-PK")),
                     custom_dictionary=cfg.get("custom_dictionary", []),
+                    voice_commands=bool(data.get("voice_commands", cfg.get("voice_commands", True))),
                 )
                 self._send_json({"text": cleaned})
                 return
@@ -521,6 +580,7 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                         model_pref=cfg.get("translate_model", "auto"),
                         smart_polish=bool(data.get("smart_polish", cfg.get("smart_polish", True))),
                         custom_dictionary=cfg.get("custom_dictionary", []),
+                        voice_commands=bool(data.get("voice_commands", cfg.get("voice_commands", True))),
                     )
                     self._send_json(result)
                 except gemini_api.GeminiAPIError as exc:
@@ -552,6 +612,7 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                 input_lang = str(data.get("input_language") or cfg.get("input_language", "ur-PK"))
                 smart_polish = bool(data.get("smart_polish", cfg.get("smart_polish", True)))
                 audio_dev = str(data.get("audio_device") or cfg.get("audio_device", "default"))
+                silence_sec = int(data.get("silence_timeout_sec", cfg.get("silence_timeout_sec", 60)))
                 try:
                     state.live_stt.start(
                         api_key=api_key,
@@ -559,6 +620,7 @@ def _create_handler(state: AppState) -> type[http.server.SimpleHTTPRequestHandle
                         input_language=input_lang,
                         smart_polish=smart_polish,
                         audio_device=audio_dev,
+                        silence_timeout_sec=silence_sec,
                     )
                     self._send_json({"ok": True})
                 except Exception as exc:

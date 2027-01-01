@@ -361,6 +361,24 @@
                                 <strong data-i18n="audio_chime">Audio Start/Stop Chime</strong>
                                 <button type="button" class="polish-pill active" id="audioChimeToggle" onclick="toggleAudioChime()">ON</button>
                             </div>
+                            <div class="settings-row">
+                                <strong data-i18n="silence_timeout">Auto-Stop on Silence</strong>
+                                <select id="silenceTimeoutSelect" onchange="persistConfig({ silence_timeout_sec: Number(this.value) })">
+                                    <option value="0" data-i18n="silence_off">Off</option>
+                                    <option value="30">30s</option>
+                                    <option value="60" selected>60s</option>
+                                    <option value="120">120s</option>
+                                </select>
+                            </div>
+                            <div class="settings-row settings-row-col">
+                                <div class="settings-row-head">
+                                    <strong data-i18n="test_mic">Test Mic</strong>
+                                    <button type="button" class="secondary-btn" id="testMicBtn" onclick="toggleMicTest()" data-i18n="test_mic">Test Mic</button>
+                                </div>
+                                <div class="mic-meter-track" aria-label="Microphone input level">
+                                    <div class="mic-meter-fill" id="micMeterFill"></div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="settings-tab-panel" id="tabPanel-dictation">
@@ -396,9 +414,13 @@
                                     <div class="settings-substatus" id="hotkeyStatusText">Checking shortcut...</div>
                                 </div>
                                 <div class="font-controls">
-                                    <input type="text" id="hotkeyInput" class="hotkey-input" readonly value="<Control><Alt>v" placeholder="Press keys..." aria-label="Record custom global shortcut">
+                                    <input type="text" id="hotkeyInput" class="hotkey-input" readonly value="<Control><Alt>space" placeholder="Press keys..." aria-label="Record custom global shortcut">
                                     <button type="button" class="secondary-btn" id="installHotkeyBtn" onclick="installGlobalHotkey()" data-i18n="apply_shortcut">Apply Shortcut</button>
                                 </div>
+                            </div>
+                            <div class="settings-row">
+                                <strong data-i18n="voice_commands">Voice Commands (New Line, Punctuation)</strong>
+                                <button type="button" class="polish-pill active" id="voiceCommandsToggle" onclick="toggleVoiceCommands()">ON</button>
                             </div>
                             <div class="settings-row">
                                 <strong data-i18n="save_floating_history">Save Floating Mic to History</strong>
@@ -426,6 +448,14 @@
                                 </div>
                             </div>
                             <div class="settings-row">
+                                <strong data-i18n="backup_history">Full History Backup (JSON)</strong>
+                                <div class="font-controls">
+                                    <button type="button" class="secondary-btn" onclick="exportAllBackupJson()" data-i18n="export_backup">Export All (JSON)</button>
+                                    <button type="button" class="secondary-btn" onclick="triggerImportBackupJson()" data-i18n="import_backup">Import Backup</button>
+                                    <input type="file" id="backupImportFileInput" accept=".json,application/json" style="display: none;" onchange="handleImportBackupFile(this)">
+                                </div>
+                            </div>
+                            <div class="settings-row">
                                 <strong>Danger Zone</strong>
                                 <div class="font-controls">
                                     <button type="button" class="danger-btn" onclick="clearAllHistory()" data-i18n="clear_history">Clear All History</button>
@@ -438,7 +468,7 @@
                             <div class="about-hero">
                                 <img src="icon.svg" alt="VX Voice Input" class="about-logo">
                                 <div class="about-heading">
-                                    <h3>VX Voice Input <span class="version-badge">v2.6.1</span></h3>
+                                    <h3>VX Voice Input <span class="version-badge">v3.0.0</span></h3>
                                     <p data-i18n="about_tagline">Speak in any language, write in any language.</p>
                                 </div>
                             </div>
@@ -451,6 +481,7 @@
                             </div>
                             <div class="about-actions">
                                 <button type="button" class="secondary-btn" id="checkUpdatesBtn" onclick="manualCheckForUpdates()" data-i18n="check_updates">Check for Updates</button>
+                                <button type="button" class="secondary-btn" onclick="showKeyboardShortcutsHelp()" data-i18n="shortcuts_guide">Keyboard Shortcuts</button>
                                 <button type="button" class="secondary-btn" onclick="copyDebugInfo()" data-i18n="copy_debug">Copy Debug Info</button>
                                 <button type="button" class="secondary-btn" onclick="export7DayLogs()" data-i18n="export_logs">Export 7-Day Logs</button>
                                 <button type="button" class="cta-btn" onclick="reportBug()" data-i18n="report_bug">Report a Bug</button>
@@ -483,7 +514,17 @@
         </div>
     </div>
 
+    <!-- Accessible live announcer & 5s Undo Delete Toast -->
+    <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    <div id="undoToast" class="undo-toast" role="status" aria-live="polite">
+        <span id="undoToastMsg">Item deleted.</span>
+        <button type="button" id="undoToastBtn" class="undo-toast-btn" data-i18n="undo">Undo</button>
+    </div>
+
     <script src="i18n.js"></script>
+    <script src="sanitize.js"></script>
+    <script src="dialogs.js"></script>
+    <script src="shortcuts.js"></script>
     <script src="main.js"></script>
 </body>
 </html>

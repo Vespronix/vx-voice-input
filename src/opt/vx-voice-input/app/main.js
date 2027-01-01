@@ -535,7 +535,7 @@ async function populateSetupFromConfig() {
 
     if (appConfig.has_api_key && !IS_FILE_PROTOCOL) {
         try {
-            const keyData = await apiJson('/api/config/key');
+            const keyData = await apiJson('/api/config/key', { method: 'POST', body: JSON.stringify({}) });
             inputEl.value = keyData.api_key || '';
         } catch (_) {
             inputEl.value = '';
@@ -799,7 +799,10 @@ function openSession(id) {
     currentSessionId = id;
     const sess = sessions.find((s) => s.id === id);
     if (sess) {
-        editor.innerHTML = sess.content || '';
+        const safeHtml = typeof window.vxSanitizeSessionHtml === 'function'
+            ? window.vxSanitizeSessionHtml(sess.content || '')
+            : (sess.content || '');
+        editor.innerHTML = safeHtml;
         upgradeExistingBlocksTypography();
         document.getElementById('sessionHeader').style.display = 'flex';
         document.getElementById('currentSessionTitle').innerText = sess.title || 'New Dictation';
@@ -846,6 +849,7 @@ async function deleteSession(id) {
         danger: true,
     });
     if (!ok) return;
+    const snapshot = sessions.find((s) => s.id === id) ? { ...sessions.find((s) => s.id === id) } : null;
     try {
         await apiJson(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
         sessions = sessions.filter((s) => s.id !== id);
@@ -860,6 +864,19 @@ async function deleteSession(id) {
             }
         } else {
             renderSidebar();
+        }
+        if (snapshot && typeof window.showUndoToast === 'function') {
+            window.showUndoToast('Session deleted.', async () => {
+                try {
+                    const restored = await apiJson('/api/sessions', {
+                        method: 'POST',
+                        body: JSON.stringify({ title: snapshot.title, content: snapshot.content }),
+                    });
+                    sessions.unshift(restored);
+                    openSession(restored.id);
+                    if (typeof window.announceSr === 'function') window.announceSr('Session restored.');
+                } catch (_) {}
+            });
         }
     } catch (err) {
         setStatus(`Delete failed: ${err.message}`, true);
@@ -1114,39 +1131,16 @@ if (SpeechRecognition) {
         const contentDiv = block.querySelector('.chat-content');
 
         if (finalChunk) {
-            const tgtLang = document.getElementById('targetLanguage').value;
-            const srcLang = document.getElementById('inputLanguage').value.split('-')[0];
-            const shouldTranslate = tgtLang !== 'none' && tgtLang !== srcLang;
-
-            if (shouldTranslate) {
-                const loaderId = `loader-tr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-                const span = document.createElement('span');
-                span.id = loaderId;
-                span.style.color = 'var(--brand-start)';
-                span.innerText = ' [Translating...] ';
-                const existingInterim = contentDiv.querySelector('.interim-span');
-                if (existingInterim) {
-                    contentDiv.insertBefore(span, existingInterim);
-                } else {
-                    contentDiv.appendChild(span);
-                }
-                translateBrowserMode(finalChunk, srcLang, tgtLang).then((translated) => {
-                    const fresh = document.getElementById(loaderId);
-                    if (fresh) {
-                        fresh.outerHTML = `${escapeHtml(translated)} `;
-                        saveEditorContent();
-                    }
-                });
+            // Keep live text in the spoken language while speaking;
+            // rule polish and translation run cleanly once when the user clicks Stop.
+            const existingInterim = contentDiv.querySelector('.interim-span');
+            const textNode = document.createTextNode(finalChunk);
+            if (existingInterim) {
+                contentDiv.insertBefore(textNode, existingInterim);
             } else {
-                const existingInterim = contentDiv.querySelector('.interim-span');
-                const textNode = document.createTextNode(finalChunk);
-                if (existingInterim) {
-                    contentDiv.insertBefore(textNode, existingInterim);
-                } else {
-                    contentDiv.appendChild(textNode);
-                }
-                saveEditorContent();
+                contentDiv.appendChild(textNode);
             }
+            saveEditorContent();
         }
 
         let interimSpan = contentDiv.querySelector('.interim-span');
@@ -1164,27 +1158,76 @@ if (SpeechRecognition) {
 function finalizeMicStop() {
     micBtn.classList.remove('active');
     setStatus('Ready', false);
+    if (typeof window.announceSr === 'function') window.announceSr('Dictation stopped.');
 
     if (!currentBlockId) return;
-    const block = document.getElementById(currentBlockId);
+    const blockId = currentBlockId;
+    const block = document.getElementById(blockId);
+    currentBlockId = null;
     if (block) {
         const contentDiv = block.querySelector('.chat-content');
         const interimSpan = contentDiv.querySelector('.interim-span');
         if (interimSpan) interimSpan.remove();
 
-        if (!extractCleanText(contentDiv)) {
+        const rawText = extractCleanText(contentDiv);
+        if (!rawText) {
             block.remove();
-        } else {
-            const tsDiv = block.querySelector('.chat-timestamp');
-            tsDiv.style.display = 'flex';
-            tsDiv.innerHTML = `
-                <span>${formatCustomDate(new Date())}</span>
-                <button type="button" class="msg-copy-btn" onclick="copyBlock('${currentBlockId}')">Copy</button>
-                <button type="button" class="msg-delete-btn" onclick="deleteBlock('${currentBlockId}')">Delete</button>
-            `;
+            saveEditorContent();
+            return;
         }
+        const tsDiv = block.querySelector('.chat-timestamp');
+        tsDiv.style.display = 'flex';
+        tsDiv.innerHTML = `
+            <span>${formatCustomDate(new Date())}</span>
+            <button type="button" class="msg-copy-btn" onclick="copyBlock('${blockId}')">Copy</button>
+            <button type="button" class="msg-delete-btn" onclick="deleteBlock('${blockId}')">Delete</button>
+        `;
+        saveEditorContent();
+
+        // Browser Mode stop-only offline rule polish (+ translation if enabled)
+        const srcFull = (document.getElementById('inputLanguage') || {}).value || 'ur-PK';
+        const srcCode = srcFull.split('-')[0];
+        const tgtLang = (document.getElementById('targetLanguage') || {}).value || 'none';
+        const shouldTranslate = tgtLang !== 'none' && tgtLang !== srcCode;
+
+        (async () => {
+            try {
+                setStatus('Polishing...', true);
+                const pRes = await apiJson('/api/rule-polish', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        text: rawText,
+                        source_lang: srcFull,
+                        voice_commands: appConfig.voice_commands !== false,
+                    }),
+                });
+                let outText = (pRes && pRes.text) ? pRes.text : rawText;
+                if (shouldTranslate && typeof translateBrowserMode === 'function') {
+                    setStatus('Translating...', true);
+                    const translated = await translateBrowserMode(outText, srcCode, tgtLang);
+                    const tpRes = await apiJson('/api/rule-polish', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            text: translated,
+                            source_lang: tgtLang,
+                            voice_commands: false,
+                        }),
+                    });
+                    outText = (tpRes && tpRes.text) ? tpRes.text : translated;
+                    applyLanguageTypography(block, tgtLang);
+                }
+                if (contentDiv && outText) {
+                    contentDiv.innerHTML = escapeHtml(outText).replace(/\n/g, '<br>');
+                    saveEditorContent();
+                }
+            } catch (_) {
+                // Keep raw spoken text on any offline/translation error
+            } finally {
+                setStatus('Ready', false);
+            }
+        })();
+        return;
     }
-    currentBlockId = null;
     saveEditorContent();
 }
 
@@ -1636,8 +1679,28 @@ async function deleteBlock(blockId) {
     if (!ok) return;
     const block = document.getElementById(blockId);
     if (block) {
+        const htmlSnap = block.outerHTML;
+        const parent = block.parentElement;
+        const nextSibling = block.nextSibling;
         block.remove();
         saveEditorContent();
+        if (typeof window.showUndoToast === 'function' && parent) {
+            window.showUndoToast('Paragraph deleted.', () => {
+                const holder = document.createElement('div');
+                holder.innerHTML = typeof window.vxSanitizeSessionHtml === 'function'
+                    ? window.vxSanitizeSessionHtml(htmlSnap)
+                    : htmlSnap;
+                const restored = holder.firstElementChild;
+                if (restored) {
+                    if (nextSibling && nextSibling.parentElement === parent) {
+                        parent.insertBefore(restored, nextSibling);
+                    } else {
+                        parent.appendChild(restored);
+                    }
+                    saveEditorContent();
+                }
+            });
+        }
     }
 }
 
@@ -2041,6 +2104,95 @@ function applyPlatformUi() {
     }
 }
 
+let _micTestTimer = null;
+
+function stopMicTest() {
+    if (_micTestTimer) {
+        clearInterval(_micTestTimer);
+        _micTestTimer = null;
+    }
+    const btn = document.getElementById('testMicBtn');
+    const fill = document.getElementById('micMeterFill');
+    if (btn) btn.innerText = vxT(appConfig.ui_language || 'en', 'test_mic');
+    if (fill) fill.style.width = '0%';
+}
+
+function toggleMicTest() {
+    if (_micTestTimer) {
+        stopMicTest();
+        return;
+    }
+    const btn = document.getElementById('testMicBtn');
+    const fill = document.getElementById('micMeterFill');
+    if (btn) btn.innerText = vxT(appConfig.ui_language || 'en', 'stop_test');
+    const poll = async () => {
+        try {
+            const dev = encodeURIComponent(appConfig.audio_device || 'default');
+            const res = await apiJson(`/api/audio/level?device=${dev}`);
+            if (fill && res && typeof res.level === 'number') {
+                fill.style.width = `${Math.max(0, Math.min(100, res.level))}%`;
+            }
+        } catch (_) {}
+    };
+    poll();
+    _micTestTimer = setInterval(poll, 180);
+}
+
+async function toggleVoiceCommands() {
+    const next = appConfig.voice_commands === false;
+    await persistConfig({ voice_commands: next });
+    const btn = document.getElementById('voiceCommandsToggle');
+    if (btn) {
+        btn.classList.toggle('active', next);
+        btn.innerText = next ? 'ON' : 'OFF';
+    }
+}
+
+async function exportAllBackupJson() {
+    try {
+        const res = await fetch('/api/backup/export');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'vx-voice-input-backup.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setStatus('Full backup exported.', false);
+    } catch (err) {
+        setStatus(`Backup export failed: ${err.message}`, true);
+    }
+}
+
+function triggerImportBackupJson() {
+    const inp = document.getElementById('backupImportFileInput');
+    if (inp) inp.click();
+}
+
+async function handleImportBackupFile(inputEl) {
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const list = Array.isArray(parsed) ? parsed : (parsed.sessions || []);
+        const res = await apiJson('/api/backup/import', {
+            method: 'POST',
+            body: JSON.stringify({ sessions: list }),
+        });
+        sessions = res.sessions || sessions;
+        renderSidebar();
+        setStatus(`Imported ${res.imported || 0} sessions.`, false);
+    } catch (err) {
+        setStatus(`Backup import failed: ${err.message}`, true);
+    } finally {
+        inputEl.value = '';
+    }
+}
+
 function openSettings() {
     applyPlatformUi();
     loadAudioDevices();
@@ -2048,7 +2200,15 @@ function openSettings() {
     loadHotkeyStatus();
     bindHotkeyRecorder();
     const hkInput = document.getElementById('hotkeyInput');
-    if (hkInput) hkInput.value = appConfig.global_hotkey || '<Control><Alt>v';
+    if (hkInput) hkInput.value = appConfig.global_hotkey || '<Control><Alt>space';
+    const silSel = document.getElementById('silenceTimeoutSelect');
+    if (silSel) silSel.value = String(appConfig.silence_timeout_sec !== undefined ? appConfig.silence_timeout_sec : 60);
+    const vcBtn = document.getElementById('voiceCommandsToggle');
+    if (vcBtn) {
+        const on = appConfig.voice_commands !== false;
+        vcBtn.classList.toggle('active', on);
+        vcBtn.innerText = on ? 'ON' : 'OFF';
+    }
     const chimeBtn = document.getElementById('audioChimeToggle');
     if (chimeBtn) {
         const on = appConfig.audio_chime !== false;
@@ -2085,6 +2245,7 @@ function openSettings() {
 }
 
 function closeSettings() {
+    stopMicTest();
     const settingsView = document.getElementById('settingsInlineView');
     if (settingsView) settingsView.style.display = 'none';
     if (setupInlineView.style.display === 'none') {

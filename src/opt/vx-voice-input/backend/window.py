@@ -10,41 +10,24 @@ import threading
 import time
 from pathlib import Path
 
-from . import browsers, chime, config_store, db, gemini_api, hotkey, ibus_setup, languages, logger, rule_polish, text_inject
+from . import (
+    browsers,
+    chime,
+    config_store,
+    db,
+    floating_pill,
+    gemini_api,
+    hotkey,
+    ibus_setup,
+    languages,
+    logger,
+    rule_polish,
+    text_inject,
+)
+from .floating_pill import format_lang_badge as _format_lang_badge
+from .floating_pill import save_floating_dictation as _save_floating_dictation
 from .gemini_live import TranscriptAccumulator
 from .server import AppState, DEFAULT_APP_DIR
-
-
-def _format_lang_badge(cfg: dict) -> str:
-    src = str(cfg.get("input_language") or "ur-PK").split("-")[0].upper()
-    tgt_raw = str(cfg.get("target_language") or "none").strip()
-    if tgt_raw and tgt_raw != "none":
-        tgt = tgt_raw.split("-")[0].upper()
-        if tgt != src:
-            return f"{src}→{tgt}"
-    return src
-
-
-def _save_floating_dictation(text: str) -> None:
-    clean = (text or "").strip()
-    if not clean:
-        return
-    try:
-        sessions = db.list_sessions()
-        target_id = None
-        for s in sessions:
-            if (s.get("title") or "").strip() == "Floating Mic Dictation":
-                target_id = s.get("id")
-                break
-        if target_id:
-            existing = db.get_session(target_id)
-            prev_content = (existing.get("content") or "").strip() if existing else ""
-            new_content = f"{prev_content}\n{clean}".strip() if prev_content else clean
-            db.update_session(target_id, content=new_content)
-        else:
-            db.create_session(title="Floating Mic Dictation", content=clean)
-    except Exception:
-        pass
 
 
 def _show_missing_dependency_error(message: str) -> None:
@@ -489,12 +472,22 @@ class QtDesktopController(_BrowserLifecycleMixin):
             self._win_hotkey = win_hk
             self.state.on_hotkey_update = win_hk.update_binding
             self.state.on_hotkey_status = lambda: bool(win_hk.registered)
+        elif sys.platform == "darwin":
+            mac_hk = hotkey.MacOSHotkeyListener(
+                on_toggle=lambda: bridge.control_cmd.emit("toggle_mic"),
+                binding=config_store.load_config().get("global_hotkey", hotkey.DEFAULT_BINDING),
+            )
+            mac_hk.start()
+            self._win_hotkey = mac_hk
+            self.state.on_hotkey_update = mac_hk.update_binding
+            self.state.on_hotkey_status = lambda: bool(mac_hk.registered)
         else:
             ctrl_srv = hotkey.ControlSocketServer(on_command=lambda cmd: bridge.control_cmd.emit(cmd))
             try:
                 ctrl_srv.start()
                 self._control_server = ctrl_srv
-            except Exception:
+            except Exception as exc:
+                logger.log_event("hotkey", f"control_socket_start_failed {exc}", level="WARN")
                 self._control_server = None
 
         class _AppWindow(QMainWindow):
@@ -737,7 +730,7 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 self.state.live_stt.stop()
             return
 
-        if is_browser_mode and not cfg.get("api_key"):
+        if is_browser_mode:
             if not self.state.has_browser_bridge():
                 logger.log_event("hud", "browser_bridge_unavailable", level="WARN")
                 self._bridge.pill_state.emit("error")
@@ -831,6 +824,7 @@ class QtDesktopController(_BrowserLifecycleMixin):
                     raw,
                     lang_code=cfg.get("target_language") if (translated_final and cfg.get("target_language") != "none") else cfg.get("input_language", "ur-PK"),
                     custom_dictionary=cfg.get("custom_dictionary", []),
+                    voice_commands=bool(cfg.get("voice_commands", True)),
                 )
 
                 def _gui_cb(val: str) -> bool:
@@ -977,10 +971,11 @@ class QtDesktopController(_BrowserLifecycleMixin):
                     model_pref=cfg.get("translate_model", "auto"),
                     smart_polish=bool(cfg.get("smart_polish", True)),
                     custom_dictionary=cfg.get("custom_dictionary", []),
+                    voice_commands=bool(cfg.get("voice_commands", True)),
                 )
                 final_text = (res.get("text") or raw_text).strip()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.log_event("hud", f"api_polish_failed {exc}", level="WARN")
 
             # Thread-safe clipboard setter dispatched onto the Qt GUI thread if fallback is needed.
             def _gui_clipboard_set(val: str) -> bool:
@@ -1025,6 +1020,7 @@ class QtDesktopController(_BrowserLifecycleMixin):
                 input_language=cfg.get("input_language", "ur-PK"),
                 smart_polish=bool(cfg.get("smart_polish", True)),
                 audio_device=cfg.get("audio_device", "default"),
+                silence_timeout_sec=int(cfg.get("silence_timeout_sec", 60)),
             )
         except Exception as exc:
             self._pill_listening = False

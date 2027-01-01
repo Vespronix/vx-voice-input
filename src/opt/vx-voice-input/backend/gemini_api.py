@@ -101,6 +101,7 @@ def build_polish_instruction(
     target_lang: str | None,
     smart_polish: bool = True,
     custom_dictionary: list[str] | None = None,
+    voice_commands: bool = True,
 ) -> str:
     """Build system instruction for Smart Dictation (self-correction, spelling, punctuation) and/or translation."""
     src_info = languages.get_language_by_code(source_lang)
@@ -111,6 +112,13 @@ def build_polish_instruction(
     dict_rule = ""
     if dict_terms:
         dict_rule = f" Always preserve exact spelling for these user-defined terms: {', '.join(dict_terms)}."
+    cmd_rule = ""
+    if voice_commands:
+        cmd_rule = (
+            " Convert explicit spoken formatting commands into real formatting/punctuation "
+            "('new line'/'نئی سطر' -> line break, 'new paragraph'/'نیا پیراگراف' -> blank line, "
+            "'question mark'/'سوالیہ نشان' -> '?'/'؟')."
+        )
 
     clean_tgt = (target_lang or "none").strip()
     is_translating = clean_tgt not in ("", "none") and (
@@ -128,7 +136,7 @@ def build_polish_instruction(
                 f"(for example, if they say 'laptop, sorry, tablet' or 'لیپ ٹاپ، سوری، ٹیبلٹ', discard the retracted item and the correction cue and keep only 'tablet' / 'ٹیبلٹ'), "
                 f"fix speech-recognition typos and grammar, and add accurate natural punctuation. "
                 f"Then translate the finalized intended sentence accurately into {tgt_name}. "
-                f"{tgt_script}{dict_rule} "
+                f"{tgt_script}{dict_rule}{cmd_rule} "
                 "Output ONLY the final translated text with no quotes, markdown, labels, or commentary."
             )
         return (
@@ -140,7 +148,7 @@ def build_polish_instruction(
     # Same-language Smart Polish (no translation)
     return (
         f"You are an expert voice dictation editor for {src_name}. "
-        f"{src_script}{dict_rule} "
+        f"{src_script}{dict_rule}{cmd_rule} "
         "Rewrite the raw spoken transcript into clean, final written text:\n"
         "1. Resolve spoken self-corrections by removing retracted words and correction cues "
         "(e.g., 'میرے لیے ایک لیپ ٹاپ، سوری، ٹیبلٹ لے کے آؤ' -> 'میرے لیے ایک ٹیبلٹ لے کے آؤ۔'; "
@@ -159,6 +167,7 @@ def polish_and_translate(
     model_pref: str = "auto",
     smart_polish: bool = True,
     custom_dictionary: list[str] | None = None,
+    voice_commands: bool = True,
     _requester: Callable[[str, dict[str, Any], dict[str, str], float], tuple[int, dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Run Smart Polish (self-correction + spelling + punctuation) and/or translation in one API call."""
@@ -175,6 +184,7 @@ def polish_and_translate(
         target_lang,
         smart_polish=smart_polish,
         custom_dictionary=custom_dictionary,
+        voice_commands=voice_commands,
     )
 
     payload = {

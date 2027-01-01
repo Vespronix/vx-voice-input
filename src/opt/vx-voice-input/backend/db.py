@@ -12,6 +12,7 @@ from typing import Any
 from .paths import ensure_app_dirs, get_history_db_path
 
 _LOCK = threading.Lock()
+SCHEMA_VERSION = 1
 
 
 @contextlib.contextmanager
@@ -49,6 +50,9 @@ def init_db() -> None:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at DESC)"
             )
+            cur_ver = conn.execute("PRAGMA user_version").fetchone()[0]
+            if int(cur_ver or 0) < SCHEMA_VERSION:
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()
 
 
@@ -199,3 +203,55 @@ def import_sessions(sessions_list: list[dict[str, Any]]) -> int:
                     inserted += 1
             conn.commit()
     return inserted
+
+
+def get_schema_version() -> int:
+    init_db()
+    with _LOCK:
+        with _connect() as conn:
+            row = conn.execute("PRAGMA user_version").fetchone()
+            return int(row[0] if row else 0)
+
+
+def export_all_sessions() -> dict[str, Any]:
+    """Export all sessions in a versioned JSON backup envelope."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "app_version": "3.0.0",
+        "exported_at": int(time.time() * 1000),
+        "sessions": list_sessions(),
+    }
+
+
+def import_backup_sessions(sessions_list: list[dict[str, Any]]) -> int:
+    """Validate and upsert backup sessions without deleting existing unrelated sessions."""
+    init_db()
+    if not isinstance(sessions_list, list):
+        return 0
+    now_ms = int(time.time() * 1000)
+    upserted = 0
+    with _LOCK:
+        with _connect() as conn:
+            for item in sessions_list:
+                if not isinstance(item, dict):
+                    continue
+                sid = str(item.get("id") or "").strip() or f"sess-{now_ms}-{uuid.uuid4().hex[:6]}"
+                title = str(item.get("title") or "New Dictation").strip() or "New Dictation"
+                content = item.get("content") if isinstance(item.get("content"), str) else ""
+                try:
+                    created_at = int(item.get("created_at") or now_ms)
+                except (TypeError, ValueError):
+                    created_at = now_ms
+                try:
+                    updated_at = int(item.get("updated_at") or created_at)
+                except (TypeError, ValueError):
+                    updated_at = created_at
+                conn.execute(
+                    "INSERT INTO sessions (id, title, content, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(id) DO UPDATE SET title=excluded.title, content=excluded.content, updated_at=excluded.updated_at",
+                    (sid, title, content, created_at, updated_at),
+                )
+                upserted += 1
+            conn.commit()
+    return upserted
