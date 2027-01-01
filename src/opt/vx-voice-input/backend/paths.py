@@ -1,7 +1,9 @@
 """OS-native directory resolution for VX Voice Input (XDG / APPDATA / HIG)."""
 from __future__ import annotations
 
+import ctypes
 import os
+import sys
 from pathlib import Path
 
 from platformdirs import PlatformDirs
@@ -61,3 +63,18 @@ def ensure_app_dirs() -> None:
     """Create all OS-native application directories if they do not exist."""
     for path in (get_config_dir(), get_data_dir(), get_cache_dir(), get_state_dir()):
         path.mkdir(parents=True, exist_ok=True)
+
+
+def is_msix_packaged() -> bool:
+    """Return True when running inside a Windows MSIX / Microsoft Store package."""
+    if os.environ.get("VX_MSIX_PACKAGED") == "1":
+        return True
+    if sys.platform != "win32":
+        return False
+    try:
+        length = ctypes.c_uint32(0)
+        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+        # APPMODEL_ERROR_NO_PACKAGE == 15700
+        return rc != 15700
+    except Exception:
+        return False

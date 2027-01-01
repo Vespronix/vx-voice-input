@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-from . import config_store, diagnostics
+from . import config_store, diagnostics, paths
 
 GITHUB_REPO = "vespronix/vx-voice-input"
 RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -47,6 +47,18 @@ def check_for_updates(
     """Check GitHub Releases API for a newer stable release (skips drafts & prereleases)."""
     cfg = config_store.load_config()
     current = diagnostics.APP_VERSION
+    if paths.is_msix_packaged():
+        return {
+            "checked": False,
+            "current_version": current,
+            "latest_version": current,
+            "update_available": False,
+            "dismissed": False,
+            "managed_by_store": True,
+            "release_url": "ms-windows-store://pdp/?productid=9NWFQR3T8HGQ",
+            "release_notes": "",
+            "error": "",
+        }
     dismissed_ver = (cfg.get("dismissed_update_version") or "").strip()
     now = int(time.time())
     last_check = int(cfg.get("last_update_check") or 0)

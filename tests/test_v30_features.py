@@ -180,7 +180,33 @@ class TestV30Features(unittest.TestCase):
         html = (app_dir / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="srAnnouncer"', html)
         self.assertIn('id="undoToast"', html)
-        self.assertIn("v3.0.0", html)
+        self.assertIn("v3.0.1", html)
+
+    def test_msix_store_compliance_and_manifest(self) -> None:
+        from backend import paths, updater
+
+        old = os.environ.get("VX_MSIX_PACKAGED")
+        try:
+            os.environ.pop("VX_MSIX_PACKAGED", None)
+            self.assertFalse(paths.is_msix_packaged())
+            os.environ["VX_MSIX_PACKAGED"] = "1"
+            self.assertTrue(paths.is_msix_packaged())
+            res = updater.check_for_updates(force=True)
+            self.assertTrue(res.get("managed_by_store"))
+            self.assertFalse(res.get("update_available"))
+        finally:
+            if old is None:
+                os.environ.pop("VX_MSIX_PACKAGED", None)
+            else:
+                os.environ["VX_MSIX_PACKAGED"] = old
+
+        manifest = (ROOT / "packaging" / "windows" / "AppxManifest.xml.in").read_text(encoding="utf-8")
+        self.assertIn("windows.startupTask", manifest)
+        self.assertIn("runFullTrust", manifest)
+        self.assertIn("microphone", manifest)
+
+        spec = (ROOT / "packaging" / "windows" / "vx-voice-input.spec").read_text(encoding="utf-8")
+        self.assertIn("upx=False", spec)
 
 
 if __name__ == "__main__":

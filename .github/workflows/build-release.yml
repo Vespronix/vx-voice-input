@@ -53,11 +53,13 @@ jobs:
       - name: Build Windows executable (.exe)
         shell: pwsh
         run: ./packaging/windows/build-windows.ps1
-      - name: Upload Windows .exe artifact
+      - name: Upload Windows .exe and .msix artifacts
         uses: actions/upload-artifact@v7
         with:
           name: vx-voice-input-windows-exe
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.msix
 
   test-and-build-macos:
     runs-on: macos-latest
@@ -104,5 +106,6 @@ jobs:
           files: |
             release-assets/*.deb
             release-assets/*.exe
+            release-assets/*.msix
             release-assets/*.dmg
             release-assets/SHA256SUMS.txt

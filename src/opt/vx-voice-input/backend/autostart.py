@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+from . import paths
+
 AUTOSTART_FILENAME = "vx-voice-input.desktop"
 MACOS_LABEL = "com.vespronix.vx-voice-input"
 WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -86,6 +88,9 @@ def is_autostart_enabled() -> bool:
 
 def set_autostart(enabled: bool) -> bool:
     if sys.platform == "win32":
+        if paths.is_msix_packaged():
+            # MSIX uses <desktop:StartupTask> managed by Windows Settings -> Apps -> Startup.
+            return bool(enabled)
         try:
             import winreg
 

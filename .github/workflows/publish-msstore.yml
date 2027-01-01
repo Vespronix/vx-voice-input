@@ -1,0 +1,81 @@
+name: Publish MSIX to Microsoft Store
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v3.0.1). Leave empty for latest release."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish-msstore:
+    runs-on: windows-latest
+    steps:
+      - name: Check Microsoft Store API credentials
+        id: creds
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TENANT_ID) -or
+              [string]::IsNullOrWhiteSpace($env:CLIENT_ID) -or
+              [string]::IsNullOrWhiteSpace($env:CLIENT_SECRET) -or
+              [string]::IsNullOrWhiteSpace($env:SELLER_ID)) {
+            Write-Host "Microsoft Store API secrets not configured yet. Skipping automatic upload."
+            Write-Host "See packaging/windows/MICROSOFT_STORE.md to enable automated publishing."
+            "configured=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "configured=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Download MSIX from GitHub Release
+        if: steps.creds.outputs.configured == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_INPUT: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          New-Item -ItemType Directory -Force -Path "store-pkg" | Out-Null
+          $tag = if ($env:TAG_INPUT) { $env:TAG_INPUT } elseif ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { "" }
+          if ($tag) {
+            gh release download $tag --repo ${{ github.repository }} --pattern "*.msix" --dir "store-pkg"
+          } else {
+            gh release download --repo ${{ github.repository }} --pattern "*.msix" --dir "store-pkg"
+          }
+          $files = Get-ChildItem "store-pkg" -Filter "*.msix"
+          if (-not $files) {
+            throw "No .msix package found on the target GitHub Release."
+          }
+          Write-Host "Downloaded: $($files[0].FullName)"
+          "msix_path=$($files[0].FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup Microsoft Store Developer CLI
+        if: steps.creds.outputs.configured == 'true'
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Configure MSStore CLI
+        if: steps.creds.outputs.configured == 'true'
+        shell: pwsh
+        run: |
+          msstore reconfigure `
+            --tenantId "${{ secrets.AZURE_AD_TENANT_ID }}" `
+            --sellerId "${{ secrets.SELLER_ID }}" `
+            --clientId "${{ secrets.AZURE_AD_CLIENT_ID }}" `
+            --clientSecret "${{ secrets.AZURE_AD_CLIENT_SECRET }}"
+
+      - name: Publish MSIX Package to Microsoft Store
+        if: steps.creds.outputs.configured == 'true'
+        shell: pwsh
+        run: |
+          $pkg = (Get-ChildItem "store-pkg" -Filter "*.msix" | Select-Object -First 1).FullName
+          msstore publish --path "$pkg"

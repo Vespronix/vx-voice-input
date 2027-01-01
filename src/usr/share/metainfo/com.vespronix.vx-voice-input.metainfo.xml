@@ -24,6 +24,11 @@
     <category>AudioVideo</category>
   </categories>
   <releases>
+    <release version="3.0.1" date="2027-01-01">
+      <description>
+        <p>Microsoft Store MSIX packaging support (Vespronix.VXVoiceInput, Store ID 9NWFQR3T8HGQ), automated Store publish GitHub Actions workflow, Store-safe updater (Policy 10.2.7 compliance), MSIX StartupTask autostart guard, and UPX disabled in PyInstaller spec.</p>
+      </description>
+    </release>
     <release version="3.0.0" date="2027-01-01">
       <description>
         <p>Major v3.0.0 release: OWASP CSP/security headers and DNS rebinding Host validation, POST-only API key retrieval, XSS allow-list HTML sanitizer, Browser Mode Floating Mic bug fix, stop-only rule polish and translation in Browser Built-in Mic, Auto-Stop on Silence, English/Urdu Voice Commands, unified Ctrl+Alt+Space toggle shortcut across all 3 OSes, native macOS CGEventTap global hotkey, KDE/XFCE Linux desktop guidance, live microphone RMS level meter, WCAG 2.2 AA prefers-reduced-motion and aria-live announcer, in-app keyboard shortcuts guide, 5-second Undo Delete toast, SQLite schema versioning with full JSON backup/import, modular JS/Python extraction, and workflow_dispatch CI/CD.</p>

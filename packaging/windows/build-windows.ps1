@@ -34,6 +34,12 @@ if (-not $IsccPath) {
     }
 }
 
+# Build Microsoft Store MSIX package while standalone VX-Voice-Input.exe is present
+$MsixScript = Join-Path $PSScriptRoot "build-msix.ps1"
+if (Test-Path $MsixScript) {
+    & $MsixScript -Version $Version
+}
+
 if ($IsccPath) {
     & $IsccPath "/DAppVersion=$Version" "packaging\windows\installer.iss"
     Remove-Item -Force $BuiltExe

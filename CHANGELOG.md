@@ -2,6 +2,15 @@
 
 All notable changes to **VX Voice Input** are documented in this file.
 
+## [3.0.1] - 2027-01-01
+### Added
+- **Microsoft Store MSIX Packaging:** Added `packaging/windows/AppxManifest.xml.in` and `packaging/windows/build-msix.ps1` using Partner Center identity `Vespronix.VXVoiceInput` (`Store ID: 9NWFQR3T8HGQ`), generating required Store tile assets and `.msix` packages on Windows CI builds.
+- **Automated Microsoft Store Publishing Workflow:** Added `.github/workflows/publish-msstore.yml` powered by `microsoft/microsoft-store-apppublisher@v1.4` (safely skips until API secrets are configured) plus setup guide `packaging/windows/MICROSOFT_STORE.md`.
+- **Store Certification Compliance:** Added `paths.is_msix_packaged()` (`GetCurrentPackageFullName`) so MSIX builds automatically disable external GitHub update prompts (`Policy 10.2.7`) and skip `HKCU\Run` registry edits (relying on `<desktop:StartupTask>`).
+
+### Fixed
+- **PyInstaller Antivirus Hygiene:** Disabled UPX compression (`upx=False`) in `packaging/windows/vx-voice-input.spec`.
+
 ## [3.0.0] - 2027-01-01
 ### Added
 - **OWASP Security Hardening:** Added `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, loopback `Host` header DNS-rebinding protection, `POST /api/config/key` (`GET` returns `405`), and modular XSS allow-list HTML sanitizer (`app/sanitize.js`).
