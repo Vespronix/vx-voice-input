@@ -55,7 +55,7 @@
 
   <Capabilities>
     <Capability Name="internetClient" />
-    <uap:Capability Name="microphone" />
     <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>
